@@ -47,7 +47,7 @@ npm run preview      # 本機預覽 dist/ 建置產物
 - 測試：vitest + jsdom + Testing Library；遵循 TDD 紅-綠-重構，提交前必須全綠。
 - 建置：`npm run build`（型別檢查 + Vite 正式建置，含 legacy 產物）。
 - CI：GitHub Actions（`.github/workflows/build.yml`）在 main 分支推送與 Pull Request 上執行 `npm ci`、`npm test`、`npm run build`，並把 `dist/` 壓成 `easy-mode.zip` 建置產物。
-- 驗證狀態：目前驗證範圍為自動化測試與瀏覽器隔離 HTTP/WebSocket fixture 驗收；Decaid `simulate=1` 聯調、真機（DE1）、真實 Android 裝置、真實手機掃碼與區域網路下載均未驗證。
+- 驗證狀態：自動化測試與瀏覽器隔離 HTTP/WebSocket fixture 驗收均有執行；維護者已回報目前發布候選的功能建置通過一輪真機 review，但這不代表所有機型和情境均已涵蓋。Decaid `simulate=1`、真實手機掃碼與區域網路下載未單獨確認。
 
 ## 文件
 
@@ -70,3 +70,20 @@ npm run preview      # 本機預覽 dist/ 建置產物
 1. 在工具中開啟本倉庫，並明確要求它先閱讀 [AGENTS.md](./AGENTS.md)；該文件是工具無關的統一規則。
 2. 讓它按需閱讀 `CONTEXT.md`、`docs/DESIGN.md`、`docs/IMPLEMENTATION-PLAN.md` 和相關 ADR，再確定修改範圍與公開測試接縫。
 3. 每次給一個邊界清晰的任務，要求遵守 TDD、提供真實測試輸出並區分 fixture 與真實裝置驗證；由你 review 通過後，再授權提交或推送。
+
+### 建議的專案啟動提示詞
+
+將下面內容複製到已開啟本倉庫的新 AI 工作階段，並取代最後一行的任務佔位：
+
+```text
+你正在接手 EasyMode（decaid-skin）倉庫。先不要修改原始碼或文件，按以下順序開始：
+
+1. 閱讀 AGENTS.md，並把它作為唯一協作基線；再按需閱讀 README.md、CONTEXT.md、docs/DESIGN.md、docs/IMPLEMENTATION-PLAN.md 和 docs/adr/ 中與本任務相關的決策。
+2. 檢查目前分支、工作樹和可用腳本，保護現有改動。按 README 準備 Node 22 與依賴，執行 npm test 和 npm run typecheck 取得基線；如失敗，回報真實輸出，不要把它描述為通過。
+3. 複述本次任務，列出建議的修改範圍、公開測試接縫和實施步驟。如有多種方案或需求空白，先向我提問；等我確認後再實施。
+4. 每次只做一個邊界清晰的垂直切片，嚴格先寫公開接縫上的失敗測試，再做最小實現轉綠。外部資料必須先校驗，關鍵路徑保留分級日誌，不得靜默吞掉錯誤。若任務包含頁面，每完成一個頁面先交給我 review。
+5. 完成後執行相關測試、全量 npm test、npm run typecheck 和 npm run build，提供真實結果與未驗證範圍；fixture 或模擬器結果不得描述成真機驗證。
+6. 先交給我 review。只有明確 review 通過或我明確授權後才能提交；未經單獨授權，不 push、不建立 tag、不發布 Release。
+
+【本次任務：在這裡填寫一個邊界清晰的任務】
+```

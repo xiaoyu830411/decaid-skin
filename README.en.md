@@ -47,7 +47,7 @@ npm run preview      # preview the built dist/ locally
 - Tests: vitest + jsdom + Testing Library; strict TDD red-green-refactor, all green before any commit.
 - Build: `npm run build` (type check + Vite production build, including legacy output).
 - CI: GitHub Actions (`.github/workflows/build.yml`) runs `npm ci`, `npm test`, and `npm run build` on pushes to main and on pull requests, and packages `dist/` as an `easy-mode.zip` artifact.
-- Verification status: current verification covers automated tests and isolated browser HTTP/WebSocket fixtures only; Decaid `simulate=1` sessions, real machines (DE1), real Android devices, real phone QR-code scans, and LAN downloads have not been verified.
+- Verification status: automated tests and isolated browser HTTP/WebSocket fixture checks have been run. The maintainer reports that the functional build used for this release candidate passed a real-device review; this was one review round, not coverage of every device or scenario. Decaid `simulate=1` sessions, real phone QR-code scans, and LAN downloads have not been separately confirmed.
 
 ## Documentation
 
@@ -70,3 +70,20 @@ This project is developed with AI assistance. To continue with Claude Code, Code
 1. Open this repository in the tool and explicitly ask it to read [AGENTS.md](./AGENTS.md) first; that file is the tool-neutral source of truth for contributors.
 2. Have it read `CONTEXT.md`, `docs/DESIGN.md`, `docs/IMPLEMENTATION-PLAN.md`, and relevant ADRs as needed, then agree on the change scope and public test seams.
 3. Give it one clearly bounded task at a time. Require TDD, real test output, and an honest distinction between fixture and real-device verification; authorize commits or pushes only after your review.
+
+### Suggested project kickoff prompt
+
+Copy the following into a new AI session with this repository open, then replace the task placeholder on the last line:
+
+```text
+You are taking over the EasyMode (decaid-skin) repository. Do not change source code or documentation yet. Start in this order:
+
+1. Read AGENTS.md as the single collaboration baseline, then read README.md, CONTEXT.md, docs/DESIGN.md, docs/IMPLEMENTATION-PLAN.md, and the relevant decisions in docs/adr/ as needed.
+2. Check the current branch, worktree, and available scripts without disturbing existing changes. Set up Node 22 and dependencies as described in the README, then run npm test and npm run typecheck to establish a baseline. If either fails, report the actual output; never describe it as passing.
+3. Restate this task and propose the change scope, public test seams, and implementation steps. Ask me about alternatives or missing requirements first; wait for my confirmation before implementing.
+4. Work in one clearly bounded vertical slice at a time. Write a failing test at the public seam first, then make the minimal implementation pass. Validate all external data, keep leveled logs on critical paths, and never swallow errors silently. If the task includes pages, send each completed page for my review before continuing.
+5. When finished, run the relevant tests, the full npm test suite, npm run typecheck, and npm run build. Report actual results and unverified scope; never present fixtures or simulators as real-device verification.
+6. Send the result for my review. Commit only after I explicitly approve the review or authorize a commit; do not push, create tags, or publish a Release without separate authorization.
+
+[TASK: Replace this with one clearly bounded task]
+```

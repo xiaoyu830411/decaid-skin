@@ -332,6 +332,8 @@ decaid 本地保存扩展保留既有小 JSON 行为，新增完整 Shot 文本�
 
 本轮最终交付包改为排他新建的 `artifacts/easy-mode-public-release-v2-review.zip`：1014019 bytes，SHA-256 `62cf0229a04babd38feffedbeaac92d0cd227bf6fd41b5922d5a96f9e8753cbf`，共 15 个文件，不含 `.DS_Store`；manifest id `easy-mode`、根目录 `index.html`／`manifest.json`／`LICENSE`／`THIRD_PARTY_NOTICES.md`、路径安全、CRC、与独立 dist 及当前 dist 产品文件逐字节一致性均已校验，独立 `unzip -t` 无错误。先前 v1 包在最终检查发现带入一个 macOS `.DS_Store`，因此不作为最终交付但保留证据、未覆盖或重写；v2 校验报告为 `artifacts/public-release-v1/review-package-v2-verification.json`。本地完整开发历史保持不变；公开 GitHub 采用单一无父初始 `main` 的策略仍须在明确 review 通过后执行，推送前重新检查远端，不 force push、不创建 tag 或 GitHub Release。GitHub Actions 与从 GitHub 全新克隆的再次安装／测试／类型检查／构建只能在实际推送后验证，当前不得提前宣称通过；F11 继续待开始。
 
+后续 REL 任务中，维护者已明确报告当前发布候选的功能构建通过真机 review，并明确授权仅为 `v1.0.0-beta.1` 创建 Git tag 和 GitHub Pre-release，上传版本化 ZIP 与 SHA-256 文件；这项授权取代 PUB 轮“不创建 tag 或 GitHub Release”的限制，但不授权改写历史。项目与 Skin 版本统一为 `1.0.0-beta.1`，三语 README 增加通用 AI 项目启动提示词，并把验证状态更新为维护者报告的一轮真机 review，不扩张为多机型或全场景覆盖。
+
 ## 1. 统一基线
 
 1. 页面结构、交互流程、视觉风格与数据模型以 `docs/DESIGN.md`（v2.1 原型对齐版）为准；其上游原型规范（decaid-skin-prototype 仓库的 dev-spec.md）已完成历史对齐，不再作为开发依赖。
