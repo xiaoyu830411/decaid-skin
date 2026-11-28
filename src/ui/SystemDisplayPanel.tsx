@@ -81,7 +81,7 @@ export function SystemDisplayPanel({ client }: { client: DisplaySettingsClient }
     {loadState === 'error' && <div role="alert"><p>{t('system.displayLoadFailed')}</p><button type="button" onClick={() => setLoadNonce((value) => value + 1)}>{t('system.retry')}</button></div>}
     {loadState === 'ready' && display && <div className="system-settings-form">
       <p>{t('system.brightnessHint')}</p>
-      <RecipeSlider id="system-brightness" label={t('system.screenBrightness')} min={0} max={100} step={1} unit="%" value={display.requestedBrightness} disabled={pending || !display.platformSupported.brightness} onChange={updateBrightness} />
+      <RecipeSlider id="system-brightness" className="system-brightness-slider" label={t('system.screenBrightness')} min={0} max={100} step={1} unit="%" value={display.requestedBrightness} disabled={pending || !display.platformSupported.brightness} onChange={updateBrightness} />
       <p role="status" className="system-display-values"><span>{t('system.actualBrightness', { value: display.brightness })}</span><span>{t('system.requestedBrightness', { value: display.requestedBrightness })}</span></p>
       {display.lowBatteryBrightnessActive && <p>{t('system.lowBatteryBrightnessActive')}</p>}
       <ToggleField label={t('system.keepScreenAwake')} checked={display.wakeLockEnabled} disabled={pending || !display.platformSupported.wakeLock} onChange={updateWakeLock} />

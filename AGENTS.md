@@ -48,6 +48,15 @@
 - 必须获得用户明确 review 通过或同意提交后才提交；未经授权不得 commit 或 push。
 - 每个交付单元独立提交，提交只包含该单元及其必要共享能力、测试和文档更新。
 
+## worktree 合入与推送门槛
+
+- 只要 `main` 包含尚未公开推送的 worktree 成果，无论通过 Fast-forward、普通 merge、rebase 或 cherry-pick 合入，都必须在 push 前完成本节的全部门禁。不得通过推送其他公开分支、tag 或发布包含该成果的 Release 绕过；worktree 场景不适用“先推送、以后补真机验证”的例外。
+- 先核对合入基线、提交范围和完整 diff，检查实际行为及不相关改动；检查是否带入 `.claude/`、本地配置、密钥、私人邮箱或其他不应公开的内容。发现异常先停止并报告，不得擅自改写历史或覆盖既有改动。
+- 必须依次取得真实通过结果：`npm test`、外层 `TZ=UTC npm test`、`npm run typecheck`、`npm run build` 和 `git diff --check`。真实日志必须保存到排他新目录，不得覆盖历史日志；任何一步失败都停止交付和 push，不得把定向测试、无修改重跑或 fixture 结果描述成全量／真机通过。
+- 全部门禁通过后，生成排他命名的 `artifacts/easy-mode-<scope>-v<N>-review.zip` 供真机安装；每轮递增版本，不覆盖历史 review 包、验收目录或日志。ZIP 必须是可直接安装的 Decaid Skin：`manifest.json` 与 `index.html` 位于根目录，`assets/`、`images/`、`LICENSE`、`THIRD_PARTY_NOTICES.md` 完整，manifest id 与版本正确，不含 `.DS_Store`、`.claude/` 或无关文件。必须核对路径安全、CRC、独立 `unzip -t`、文件清单及与本次 `dist/` 的逐文件逐字节一致性，并在配套校验报告中记录文件数、字节数和 SHA-256。
+- 交付时明确列出合入提交 SHA、ZIP 路径与 SHA-256、测试结果、已验证环境和未验证项。只有用户针对该提交与安装包明确回复“真机 review 通过”才算通过；一般性的“同意”“继续”或既有 fixture／模拟器结果不代替本次真机批准。批准绑定当时的提交 SHA 与 ZIP SHA-256；合入成果或构建输入之后如有变化，批准失效，必须重新执行门禁并生成新版 review 包。
+- 真机 review 通过只解除本节的专项门禁，不自动授权 commit 或 push；仍须遵守“提交与授权”中的明确要求。获得推送授权前，远端 `main`、tag 和 Release 必须保持不变。
+
 ## 验证与诚实边界
 
 - 如实区分验证级别：单元/组件测试、浏览器隔离 HTTP/WebSocket fixture 验收、Decaid `simulate=1` 联调、真实 Android 设备、真实手机扫码、真实局域网、真机（DE1）是不同级别，不得互相冒充。

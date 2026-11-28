@@ -5435,6 +5435,42 @@ describe('P07 萃取历史', () => {
     expect(within(detailRegion).queryByText('峰值压力')).toBeNull()
     expect(detailRegion.querySelector('.history-metrics')).toBeNull()
   })
+  it('全屏历史详情在机器接管后恢复同一 Shot 与时刻回读', async () => {
+    const client = fakeClient()
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    client.getShots.mockResolvedValue({ items: [summary], total: 1, limit: 20, offset: 0 })
+    client.getShot.mockResolvedValue(detail)
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '萃取历史' }))
+    const enter = await screen.findByRole('button', { name: '全屏查看' })
+    const detailElement = document.querySelector('.history-detail') as HTMLElement
+    const chart = screen.getByRole('slider', { name: '完整萃取曲线' })
+    fireEvent.keyDown(chart, { key: 'End' })
+    const readout = screen.getByRole('region', { name: '历史时刻数据' })
+    fireEvent.click(enter)
+    expect(detailElement.classList.contains('is-fullscreen')).toBe(true)
+
+    act(() => client.emitSnapshot({
+      state: 'espresso', substate: 'pouring', timestamp: '2026-11-19T00:10:00.000Z',
+      pressure: 8.8, flow: 2.4, profileFrame: 0,
+    }))
+    const stop = await screen.findByRole('button', { name: '停止' })
+    stop.focus()
+    expect(screen.queryByRole('dialog', { name: '萃取记录详情' })).toBeNull()
+    expect(document.querySelector('.history-detail')).toBe(detailElement)
+    expect(detailElement.classList.contains('is-fullscreen')).toBe(true)
+    expect(document.querySelector('.shot-history-readout')).toBe(readout)
+    expect(fireEvent.keyDown(document, { key: 'Tab' })).toBe(true)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(detailElement.classList.contains('is-fullscreen')).toBe(true)
+
+    act(() => client.emitSnapshot({ state: 'idle', substate: 'idle', timestamp: '2026-11-19T00:10:05.000Z' }))
+    fireEvent.click(await screen.findByRole('button', { name: '返回萃取历史' }))
+
+    expect(await screen.findByRole('dialog', { name: '萃取记录详情' })).toBe(detailElement)
+    expect(screen.getByRole('region', { name: '历史时刻数据' })).toBe(readout)
+  })
+
   it('历史本机分享保存分享时主页当前饮品背景，而不是历史记录或默认色', async () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
@@ -7146,47 +7182,76 @@ describe('P08 冲煮头和水位设置', () => {
 })
 
 describe('P09 系统设置', () => {
-  it('按基础设置与高级设置分组，默认进入基础设置账号', async () => {
+  function expectFixedSystemAction(button: HTMLElement) {
+    expect(button.classList.contains('text-button')).toBe(true)
+    expect(button.classList.contains('wizard-action')).toBe(true)
+    expect(button.closest('.system-panel-heading')).toBeNull()
+    const footer = button.closest('footer.system-settings-action-bar')
+    expect(footer).not.toBeNull()
+    const panel = footer?.parentElement ?? null
+    expect(panel?.classList.contains('system-action-panel')).toBe(true)
+    const scroll = panel?.querySelector(':scope > .system-action-scroll, :scope > .system-skin-scroll')
+    expect(scroll).not.toBeNull()
+    expect(scroll!.compareDocumentPosition(footer!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }
+
+  it('按任务分为三组并将高级设置作为最后一个独立分类，默认进入账号', async () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
 
-    expect(screen.getByRole('tab', { name: '基础设置', selected: true })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: '高级设置', selected: false })).toBeTruthy()
+    expect(screen.getAllByRole('tablist')).toHaveLength(1)
     expect(screen.getByRole('tab', { name: '账号', selected: true })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: '高级设置', selected: false })).toBeTruthy()
     const categoryTabs = within(screen.getByRole('tablist', { name: '系统设置分类' })).getAllByRole('tab')
     expect(categoryTabs.map((tab) => tab.getAttribute('aria-label'))).toEqual([
-      '账号', '设备连接', '插件', 'Skin', '电量管理', '显示管理', '维护管理', '咖啡机信息', '系统信息', '用户手册', '系统反馈',
+      '账号', 'Skin', '显示管理', '设备连接', '插件', '电量管理', '维护管理', '咖啡机信息', '系统信息', '用户手册', '系统反馈', '高级设置',
     ])
+    for (const name of ['个人与外观', '设备与扩展', '信息与支持']) {
+      expect(screen.getByText(name).tabIndex).toBe(-1)
+      expect(screen.queryByRole('tab', { name })).toBeNull()
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+
     fireEvent.click(screen.getByRole('tab', { name: '高级设置' }))
     expect(screen.getByRole('tab', { name: '高级设置', selected: true })).toBeTruthy()
-    expect(screen.queryByRole('tab', { name: '账号' })).toBeNull()
+    expect(screen.getByRole('tab', { name: '账号', selected: false })).toBeTruthy()
+    expect(await screen.findByRole('tabpanel', { name: '高级设置' })).toBeTruthy()
   })
 
-  it('分类 tab 支持方向键与 Home/End 移动焦点，确认前不触发切换', async () => {
+  it('分类 tab 支持跨组方向键与 Home/End 移动焦点，确认前不触发切换', async () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
 
     const account = screen.getByRole('tab', { name: '账号', selected: true })
+    const skins = screen.getByRole('tab', { name: 'Skin', selected: false })
+    const display = screen.getByRole('tab', { name: '显示管理', selected: false })
     const devices = screen.getByRole('tab', { name: '设备连接', selected: false })
     account.focus()
     fireEvent.keyDown(account, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(devices)
-    expect(devices.tabIndex).toBe(0)
+    expect(document.activeElement).toBe(skins)
+    expect(skins.tabIndex).toBe(0)
     expect(account.tabIndex).toBe(-1)
+    expect(screen.getByRole('tab', { name: '账号', selected: true })).toBe(account)
+    expect(client.getSkins).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(skins, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(display)
+    fireEvent.keyDown(display, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(devices)
     expect(screen.getByRole('tab', { name: '账号', selected: true })).toBe(account)
     expect(client.getDevices).not.toHaveBeenCalled()
 
     fireEvent.click(devices)
     expect(await screen.findByRole('tabpanel', { name: '设备连接' })).toBeTruthy()
     fireEvent.keyDown(devices, { key: 'End' })
-    const lastCategory = screen.getByRole('tab', { name: '系统反馈', selected: false })
+    const lastCategory = screen.getByRole('tab', { name: '高级设置', selected: false })
     expect(document.activeElement).toBe(lastCategory)
     fireEvent.click(lastCategory)
-    expect(await screen.findByRole('tabpanel', { name: '系统反馈' })).toBeTruthy()
+    expect(await screen.findByRole('tabpanel', { name: '高级设置' })).toBeTruthy()
     fireEvent.keyDown(lastCategory, { key: 'Home' })
     expect(document.activeElement).toBe(account)
     fireEvent.click(account)
@@ -7197,33 +7262,6 @@ describe('P09 系统设置', () => {
       if (controlled) expect(document.getElementById(controlled)).not.toBeNull()
       if (tab.getAttribute('aria-selected') === 'false') expect(controlled).toBeNull()
     }
-  })
-
-  it('分组 tab 支持键盘焦点并在返回基础设置时保留此前分类', async () => {
-    const client = fakeClient()
-    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
-    await renderApp(client)
-    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Skin' }))
-    await screen.findByRole('tabpanel', { name: 'Skin' })
-
-    const basic = screen.getByRole('tab', { name: '基础设置', selected: true })
-    const advanced = screen.getByRole('tab', { name: '高级设置', selected: false })
-    basic.focus()
-    fireEvent.keyDown(basic, { key: 'ArrowRight' })
-    expect(document.activeElement).toBe(advanced)
-    expect(advanced.tabIndex).toBe(0)
-    expect(basic.tabIndex).toBe(-1)
-    expect(screen.getByRole('tab', { name: '基础设置', selected: true })).toBe(basic)
-    expect(screen.queryByRole('tabpanel', { name: '高级设置' })).toBeNull()
-
-    fireEvent.click(advanced)
-    expect(await screen.findByRole('tabpanel', { name: '高级设置' })).toBeTruthy()
-    fireEvent.keyDown(advanced, { key: 'Home' })
-    expect(document.activeElement).toBe(basic)
-    fireEvent.click(basic)
-    expect(screen.getByRole('tab', { name: 'Skin', selected: true })).toBeTruthy()
-    expect(await screen.findByRole('tabpanel', { name: 'Skin' })).toBeTruthy()
   })
 
   it('切换分类时右侧内容从顶部开始，不继承上一分类的滚动位置', async () => {
@@ -7242,7 +7280,7 @@ describe('P09 系统设置', () => {
     expect(within(powerPanel).getByRole('heading', { name: '电量管理', level: 2 })).toBeTruthy()
   })
 
-  it('高级面板由分组标签表达当前位置，不重复显示高级设置标题', async () => {
+  it('高级面板使用普通设置的卡片选项、表单间距和固定原生操作栏', async () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
@@ -7250,11 +7288,16 @@ describe('P09 系统设置', () => {
     fireEvent.click(screen.getByRole('tab', { name: '高级设置' }))
 
     const panel = await screen.findByRole('tabpanel', { name: '高级设置' })
-    expect(await within(panel).findByRole('radiogroup', { name: '主题模式' })).toBeTruthy()
-    expect(within(panel).queryByRole('heading', { name: '高级设置', level: 2 })).toBeNull()
+    expect(within(panel).getByRole('heading', { name: '高级设置', level: 2 })).toBeTruthy()
+    const theme = await within(panel).findByRole('radiogroup', { name: '主题模式' })
+    expect(theme.closest('.system-choice-card-field')).not.toBeNull()
+    expect(within(theme).getByRole('radio', { name: '深色' }).closest('.system-choice-card')).not.toBeNull()
+    expect(panel.querySelector('.system-action-scroll .system-settings-form')).not.toBeNull()
+    expect(panel.querySelector('.system-native-advanced')).toBeNull()
+    expectFixedSystemAction(within(panel).getByRole('button', { name: '在 Decaid 中打开高级管理' }))
   })
 
-  it('基础分类提供易扫读的短说明且不干扰简洁的可访问名称', async () => {
+  it('所有分类提供易扫读的短说明且不干扰简洁的可访问名称', async () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
@@ -7262,16 +7305,17 @@ describe('P09 系统设置', () => {
 
     const categories = [
       ['账号', '授权状态与原生管理'],
-      ['设备连接', '扫描、连接与解除绑定'],
       ['Skin', '已安装界面与切换'],
-      ['插件', '查看已安装清单'],
       ['显示管理', '亮度与屏幕唤醒'],
+      ['设备连接', '扫描、连接与解除绑定'],
+      ['插件', '查看已安装清单'],
       ['电量管理', '智能充电与夜间时段'],
       ['维护管理', '清洁与除垢'],
-      ['系统反馈', '提交公开 Issue'],
-      ['用户手册', '上手指南与联系支持'],
       ['咖啡机信息', '型号、版本与序列号'],
       ['系统信息', '版本、提交与网络'],
+      ['用户手册', '上手指南与联系支持'],
+      ['系统反馈', '提交公开 Issue'],
+      ['高级设置', '主题、Gateway 与日志'],
     ]
     for (const [name, note] of categories) {
       const tab = screen.getByRole('tab', { name })
@@ -7438,8 +7482,11 @@ describe('P09 系统设置', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Skin' }))
     const panel = await screen.findByRole('tabpanel', { name: 'Skin' })
 
-    expect(await within(panel).findByRole('region', { name: '已安装 Skin' })).toBeTruthy()
-    fireEvent.click(within(panel).getByRole('button', { name: '在 Decaid 中检查更新' }))
+    const region = await within(panel).findByRole('region', { name: '已安装 Skin' })
+    expect(region).toBeTruthy()
+    const update = within(panel).getByRole('button', { name: '在 Decaid 中检查更新' })
+    expectFixedSystemAction(update)
+    fireEvent.click(update)
     expect(client.openDashboard).toHaveBeenCalledTimes(1)
   })
 
@@ -7524,7 +7571,9 @@ describe('P09 系统设置', () => {
     expect(within(panel).getByText('Decent')).toBeTruthy()
     expect(within(panel).getByText('v1.2.3')).toBeTruthy()
     expect(within(panel).getByText('已加载 · 自动加载')).toBeTruthy()
-    fireEvent.click(within(panel).getByRole('button', { name: '在 Decaid 中管理插件' }))
+    const manage = within(panel).getByRole('button', { name: '在 Decaid 中管理插件' })
+    expectFixedSystemAction(manage)
+    fireEvent.click(manage)
     expect(client.openDashboard).toHaveBeenCalledTimes(1)
   })
 
@@ -7541,6 +7590,7 @@ describe('P09 系统设置', () => {
     const panel = await screen.findByRole('tabpanel', { name: '显示管理' })
 
     const brightness = await within(panel).findByRole('slider', { name: '屏幕亮度' })
+    expect(brightness.closest('.recipe-slider')?.classList.contains('system-brightness-slider')).toBe(true)
     expect((brightness as HTMLInputElement).value).toBe('60')
     fireEvent.change(brightness, { target: { value: '75' } })
     await waitFor(() => expect(client.setDisplayBrightness).toHaveBeenCalledWith(75))
@@ -7678,6 +7728,7 @@ describe('P09 系统设置', () => {
     fireEvent.change(within(panel).getByRole('textbox', { name: '反馈内容' }), { target: { value: '萃取时压力异常' } })
     fireEvent.click(within(panel).getByRole('radio', { name: '问题报告' }))
     const submit = within(panel).getByRole('button', { name: '提交公开反馈' })
+    expectFixedSystemAction(submit)
     fireEvent.click(submit)
     fireEvent.click(submit)
     expect(client.submitFeedback).toHaveBeenCalledTimes(1)
@@ -7784,7 +7835,9 @@ describe('P09 系统设置', () => {
     expect(await within(panel).findByText('DE1-XYZ')).toBeTruthy()
     expect(within(panel).getByText('已连接 · 宿主已记住')).toBeTruthy()
     expect(within(panel).getByText('未连接')).toBeTruthy()
-    fireEvent.click(within(panel).getByRole('button', { name: '扫描设备' }))
+    const scan = within(panel).getByRole('button', { name: '扫描设备' })
+    expectFixedSystemAction(scan)
+    fireEvent.click(scan)
     expect(await within(panel).findByText('DE1-NEW')).toBeTruthy()
     expect(within(panel).getByText('已发现')).toBeTruthy()
     expect(client.scanDevices).toHaveBeenCalledTimes(1)
@@ -7844,7 +7897,7 @@ describe('P09 系统设置', () => {
     expect(client.getDevices).toHaveBeenCalledTimes(3)
   })
 
-  it('连接冲突保留真实状态并说明另一台同类设备占用连接', async () => {
+  it('连接冲突先回读真实状态，无法判明原因时不猜测或自动断开其他设备', async () => {
     const client = fakeClient()
     client.getDevices.mockResolvedValueOnce([
       { name: 'DE1-XYZ', id: 'de1-1', state: 'disconnected', type: 'machine', available: true },
@@ -7857,9 +7910,11 @@ describe('P09 系统设置', () => {
     const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
     fireEvent.click(await within(panel).findByRole('button', { name: '连接 DE1-XYZ' }))
 
-    expect((await within(panel).findByRole('alert')).textContent).toContain('连接冲突：Decaid 正在使用另一台同类设备。')
+    await waitFor(() => expect(client.getDevices).toHaveBeenCalledTimes(2))
+    expect((await within(panel).findByRole('alert')).textContent).toContain('设备操作冲突，请检查最新状态后重试。')
     expect(within(panel).queryByText('已连接 · 宿主已记住')).toBeNull()
     expect(within(panel).getByRole('button', { name: '重新读取' })).toBeTruthy()
+    expect(client.disconnectDevice).not.toHaveBeenCalled()
   })
 
   it('设备操作失败不猜结果，可重新读取真实清单后再操作', async () => {
@@ -7913,6 +7968,214 @@ describe('P09 系统设置', () => {
     await act(async () => finishConnect())
     expect(await within(panel).findByText('已连接 · 宿主已记住')).toBeTruthy()
     expect(client.getDevices).toHaveBeenCalledTimes(2)
+  })
+
+  it('磨豆机沿用真实通用连接流程，不要求电子秤角色', async () => {
+    const client = fakeClient()
+    client.getDevices.mockResolvedValue([
+      { name: 'Decent Grinder', id: 'grinder-1', state: 'disconnected', type: 'grinder', available: true },
+    ])
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '设备连接' }))
+    const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
+
+    expect(await within(panel).findByText('磨豆机')).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: '连接 Decent Grinder' }))
+    await waitFor(() => expect(client.connectDevice).toHaveBeenCalledWith('grinder-1'))
+    expect(client.connectDevice.mock.calls[0]).toHaveLength(1)
+  })
+
+  it('多电子秤展示真实主辅角色，连接额外秤先选择用途并默认聚焦辅助选项', async () => {
+    const client = fakeClient()
+    const inventory = [
+      { name: 'Old Scale', id: 'scale-1', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'primary' as const },
+      { name: 'Aux Scale', id: 'scale-2', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'auxiliary' as const },
+      { name: 'New Scale', id: 'scale-3', state: 'discovered' as const, type: 'scale' as const, available: true },
+    ]
+    client.getDevices.mockResolvedValue(inventory)
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '设备连接' }))
+    const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
+
+    expect(await within(panel).findByText('主秤 · 用于冲煮')).toBeTruthy()
+    expect(within(panel).getByText('辅助秤 · 不参与冲煮')).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: '连接 New Scale' }))
+    const dialog = await within(panel).findByRole('dialog', { name: '选择 New Scale 的用途' })
+    expect(client.connectDevice).not.toHaveBeenCalled()
+    const auxiliary = within(dialog).getByRole('button', { name: '作为辅助秤' })
+    expect(document.activeElement).toBe(auxiliary)
+    client.getDevices.mockResolvedValue(inventory.map((device) => device.id === 'scale-3' ? { ...device, state: 'connected' as const, connectionRole: 'auxiliary' as const } : device))
+    fireEvent.click(auxiliary)
+
+    await waitFor(() => expect(client.connectDevice).toHaveBeenCalledWith('scale-3', 'auxiliary'))
+    expect(client.disconnectDevice).not.toHaveBeenCalled()
+    expect(within(panel).queryByRole('button', { name: /去皮/ })).toBeNull()
+  })
+
+  it('没有主秤时明确以 primary 连接所选电子秤，不弹出用途选择', async () => {
+    const client = fakeClient()
+    const scale = { name: 'Decent Scale', id: 'scale-1', state: 'disconnected' as const, type: 'scale' as const, available: true }
+    client.getDevices.mockResolvedValue([scale])
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '设备连接' }))
+    const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
+    await within(panel).findByText('Decent Scale')
+    act(() => client.emitDeviceSnapshot({ devices: [scale], scanning: false, phase: 'ready', pendingAmbiguity: 'scalePicker', error: null }))
+
+    fireEvent.click(within(panel).getByRole('button', { name: '连接 Decent Scale' }))
+    await waitFor(() => expect(client.connectDevice).toHaveBeenCalledWith('scale-1', 'primary'))
+    expect(within(panel).queryByRole('dialog')).toBeNull()
+  })
+
+  it('辅秤设为主秤需确认，先释放辅会话再连接且不额外断开或解绑原主秤', async () => {
+    const client = fakeClient()
+    const oldPrimary = { name: 'Old Scale', id: 'scale-1', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'primary' as const }
+    const target = { name: 'Aux Scale', id: 'scale-2', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'auxiliary' as const }
+    client.getDevices.mockResolvedValue([oldPrimary, target])
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '设备连接' }))
+    const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
+    await within(panel).findByText('辅助秤 · 不参与冲煮')
+
+    fireEvent.click(within(panel).getByRole('button', { name: '将 Aux Scale 设为主秤' }))
+    const dialog = await within(panel).findByRole('alertdialog', { name: '将 Aux Scale 设为主秤？' })
+    expect(client.connectDevice).not.toHaveBeenCalled()
+    expect(client.disconnectDevice).not.toHaveBeenCalled()
+    client.getDevices.mockResolvedValue([
+      { ...oldPrimary, state: 'disconnected' as const, connectionRole: undefined },
+      { ...target, connectionRole: 'primary' as const },
+    ])
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认替换主秤' }))
+
+    await waitFor(() => expect(client.connectDevice).toHaveBeenCalledWith('scale-2', 'primary'))
+    expect(client.disconnectDevice).toHaveBeenCalledWith('scale-2')
+    expect(client.disconnectDevice).not.toHaveBeenCalledWith('scale-1')
+    expect(client.forgetDevice).not.toHaveBeenCalled()
+    expect(await within(panel).findByRole('button', { name: '连接 Old Scale' })).toBeTruthy()
+  })
+
+  it('新主秤连接失败时恢复原主秤一次，不把目标自动连回辅秤', async () => {
+    const client = fakeClient()
+    const oldPrimary = { name: 'Old Scale', id: 'scale-1', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'primary' as const }
+    const target = { name: 'Aux Scale', id: 'scale-2', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'auxiliary' as const }
+    client.getDevices.mockResolvedValue([oldPrimary, target])
+    client.connectDevice.mockImplementation((deviceId: string) => deviceId === 'scale-2'
+      ? Promise.reject(new Error('target unavailable'))
+      : Promise.resolve({ deviceId, operation: 'connect', outcome: 'connected', state: 'connected', connectionError: null, connectionRole: 'primary' }))
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '设备连接' }))
+    const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
+    await within(panel).findByText('辅助秤 · 不参与冲煮')
+    client.getDevices.mockResolvedValue([oldPrimary, { ...target, state: 'disconnected' as const, connectionRole: undefined }])
+
+    fireEvent.click(within(panel).getByRole('button', { name: '将 Aux Scale 设为主秤' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '确认替换主秤' }))
+
+    expect((await within(panel).findByRole('alert')).textContent).toContain('新主秤连接失败，已恢复原主秤。')
+    expect(client.connectDevice.mock.calls).toEqual([['scale-2', 'primary'], ['scale-1', 'primary']])
+    expect(client.disconnectDevice).toHaveBeenCalledTimes(1)
+    expect(client.disconnectDevice).toHaveBeenCalledWith('scale-2')
+    expect(within(panel).queryByRole('button', { name: '重试恢复原主秤' })).toBeNull()
+  })
+
+  it('原主秤恢复失败时明确提示并允许手动重试恢复', async () => {
+    const client = fakeClient()
+    const oldPrimary = { name: 'Old Scale', id: 'scale-1', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'primary' as const }
+    const target = { name: 'Aux Scale', id: 'scale-2', state: 'connected' as const, type: 'scale' as const, available: true, connectionRole: 'auxiliary' as const }
+    client.getDevices.mockResolvedValue([oldPrimary, target])
+    client.connectDevice.mockImplementation((deviceId: string) => {
+      if (deviceId === 'scale-2') return Promise.reject(new Error('target unavailable'))
+      return Promise.resolve({ deviceId, operation: 'connect', outcome: 'connected', state: 'connected', connectionError: null, connectionRole: 'primary' })
+    })
+    client.connectDevice.mockRejectedValueOnce(new Error('target unavailable'))
+    client.connectDevice.mockRejectedValueOnce(new Error('old scale unavailable'))
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '设备连接' }))
+    const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
+    await within(panel).findByText('辅助秤 · 不参与冲煮')
+    client.getDevices.mockResolvedValue([
+      { ...oldPrimary, state: 'disconnected' as const, connectionRole: undefined },
+      { ...target, state: 'disconnected' as const, connectionRole: undefined },
+    ])
+
+    fireEvent.click(within(panel).getByRole('button', { name: '将 Aux Scale 设为主秤' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '确认替换主秤' }))
+    expect((await within(panel).findByRole('alert')).textContent).toContain('新主秤连接失败，原主秤也未能恢复。请检查设备状态后重试。')
+    const retry = within(panel).getByRole('button', { name: '重试恢复原主秤' })
+    client.getDevices.mockResolvedValue([oldPrimary, { ...target, state: 'disconnected' as const, connectionRole: undefined }])
+    fireEvent.click(retry)
+
+    await waitFor(() => expect(within(panel).queryByRole('alert')).toBeNull())
+    expect(client.connectDevice.mock.calls).toEqual([
+      ['scale-2', 'primary'], ['scale-1', 'primary'], ['scale-1', 'primary'],
+    ])
+    expect(client.connectDevice.mock.calls.filter(([deviceId]) => deviceId === 'scale-2')).toHaveLength(1)
+  })
+
+  it('冲煮中禁止断开或替换主秤，但仍允许把新秤作为辅秤连接', async () => {
+    const client = fakeClient()
+    client.getDevices.mockResolvedValue([
+      { name: 'Old Scale', id: 'scale-1', state: 'connected', type: 'scale', available: true, connectionRole: 'primary' },
+      { name: 'Aux Scale', id: 'scale-2', state: 'connected', type: 'scale', available: true, connectionRole: 'auxiliary' },
+      { name: 'New Scale', id: 'scale-3', state: 'discovered', type: 'scale', available: true },
+    ])
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '系统设置' }))
+    fireEvent.click(screen.getByRole('tab', { name: '设备连接' }))
+    const panel = await screen.findByRole('tabpanel', { name: '设备连接' })
+    const disconnect = await within(panel).findByRole('button', { name: '断开 Old Scale' }) as HTMLButtonElement
+    const promote = within(panel).getByRole('button', { name: '将 Aux Scale 设为主秤' }) as HTMLButtonElement
+    const connect = within(panel).getByRole('button', { name: '连接 New Scale' }) as HTMLButtonElement
+
+    act(() => client.emitSnapshot({ state: 'espresso', substate: 'pouring' }))
+    expect(disconnect.disabled).toBe(true)
+    expect(promote.disabled).toBe(true)
+    expect(connect.disabled).toBe(false)
+    fireEvent.click(disconnect)
+    fireEvent.click(promote)
+    expect(client.disconnectDevice).not.toHaveBeenCalled()
+    expect(client.connectDevice).not.toHaveBeenCalled()
+
+    fireEvent.click(connect)
+    const dialog = within(panel).getByRole('dialog', { name: '选择 New Scale 的用途', hidden: true })
+    expect((within(dialog).getByRole('button', { name: '作为辅助秤', hidden: true }) as HTMLButtonElement).disabled).toBe(false)
+    expect((within(dialog).getByRole('button', { name: '替换当前主秤', hidden: true }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it.each([
+    { language: 'en', navigation: 'System settings', devices: 'Device connections', primary: 'Primary scale · used for brewing', auxiliaryRole: 'Auxiliary scale · not used for brewing', title: 'Choose a role for New Scale', auxiliary: 'Connect as auxiliary', replace: 'Replace current primary scale' },
+    { language: 'zh-Hant', navigation: '系統設定', devices: '裝置連線', primary: '主秤 · 用於沖煮', auxiliaryRole: '輔助秤 · 不參與沖煮', title: '選擇 New Scale 的用途', auxiliary: '作為輔助秤', replace: '取代目前主秤' },
+  ])('$language 主辅电子秤角色与用途选择使用完整翻译', async ({ language, navigation, devices, primary, auxiliaryRole, title, auxiliary, replace }) => {
+    const client = fakeClient()
+    client.getDevices.mockResolvedValue([
+      { name: 'Old Scale', id: 'scale-1', state: 'connected', type: 'scale', available: true, connectionRole: 'primary' },
+      { name: 'Aux Scale', id: 'scale-2', state: 'connected', type: 'scale', available: true, connectionRole: 'auxiliary' },
+      { name: 'New Scale', id: 'scale-3', state: 'discovered', type: 'scale', available: true },
+    ])
+    client.setOnboarding({ schemaVersion: 1, language, completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: navigation }))
+    fireEvent.click(screen.getByRole('tab', { name: devices }))
+    const panel = await screen.findByRole('tabpanel', { name: devices })
+    expect(await within(panel).findByText(primary)).toBeTruthy()
+    expect(within(panel).getByText(auxiliaryRole)).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: language === 'en' ? 'Connect New Scale' : '連線 New Scale' }))
+    const dialog = await within(panel).findByRole('dialog', { name: title })
+    expect(within(dialog).getByRole('button', { name: auxiliary })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: replace })).toBeTruthy()
   })
 })
 

@@ -1594,6 +1594,22 @@ describe('DecaidClient', () => {
     expect(log[0].init?.body).toBe(JSON.stringify({ deviceId: 'AA:BB' }))
   })
 
+  it('connectDevice 按明确选择提交 primary 或 auxiliary 角色', async () => {
+    const log: RecordedCall[] = []
+    const result = { deviceId: 'AA:BB', operation: 'connect', outcome: 'connected', state: 'connected', connectionError: null }
+    const client = new DecaidClient({
+      baseUrl: 'http://h',
+      fetchImpl: fakeFetch(log, () => ({ ok: true, status: 200, body: result })),
+    })
+
+    await client.connectDevice('AA:BB', 'primary')
+    await client.connectDevice('AA:BB', 'auxiliary')
+    expect(log.map((call) => call.init?.body)).toEqual([
+      JSON.stringify({ deviceId: 'AA:BB', connectionRole: 'primary' }),
+      JSON.stringify({ deviceId: 'AA:BB', connectionRole: 'auxiliary' }),
+    ])
+  })
+
   it('disconnectDevice 与 forgetDevice 分别执行断开和解除记住，不混用接口', async () => {
     const log: RecordedCall[] = []
     const client = new DecaidClient({
@@ -1633,6 +1649,16 @@ describe('DecaidClient', () => {
       status: 404,
       message: 'device connect failed: HTTP 404: Device not found',
     })
+  })
+
+  it('connectDevice 保留宿主明确返回的 inventory-only 原因', async () => {
+    const hostMessage = 'Device is inventory-only and cannot be controlled here: AA:BB'
+    const client = new DecaidClient({
+      baseUrl: 'http://h',
+      fetchImpl: fakeFetch([], () => ({ ok: false, status: 409, body: { error: hostMessage } })),
+    })
+
+    await expect(client.connectDevice('AA:BB')).rejects.toMatchObject({ status: 409, hostMessage })
   })
 
   it('getAccountStatus 读取 Decent 账号授权状态', async () => {

@@ -13,6 +13,7 @@ import { ShotHistoryReadout } from './ShotHistoryReadout'
 import { formatProfileStepName, ShotStageCards } from './ShotStageCards'
 import { reconstructShotReplay } from '../shots/replay'
 import { ChevronRightIcon, ShareIcon, TrashIcon } from './icons'
+import { useModalFocus } from './useModalFocus'
 import { HistoryDeleteDialog } from './HistoryDeleteDialog'
 import { StageReportDialog } from './StageReportDialog'
 import { HistoryShare, type HistoryShareClient } from './HistoryShare'
@@ -29,6 +30,9 @@ function supportsHistoryShare(client: HistoryPageClient): client is HistoryPageC
   return typeof client.getSystemInfo === 'function' && typeof client.getSkinServerStatus === 'function'
     && typeof client.setStore === 'function' && typeof client.openExternal === 'function'
 }
+
+// React 18 尚未声明标准 inert 属性；字符串写法同时避免运行时 boolean 属性警告。
+const inertProps = (active: boolean) => ({ inert: active ? '' : undefined })
 
 interface HistoryPageProps {
   client: HistoryPageClient
@@ -59,6 +63,7 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
   const [detailState, setDetailState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [detailNonce, setDetailNonce] = useState(0)
   const [selectedHistorySecond, setSelectedHistorySecond] = useState<number | null>(null)
+  const [detailFullscreen, setDetailFullscreen] = useState(false)
   const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle')
   const moreLoading = useRef(false)
   const retryArmed = useRef(true)
@@ -73,7 +78,28 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null)
   const reportTriggerRef = useRef<HTMLButtonElement | null>(null)
   const shareTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const fullscreenTriggerRef = useRef<HTMLButtonElement | null>(null)
   const mounted = useRef(true)
+
+  const enterDetailFullscreen = () => {
+    setDetailFullscreen(true)
+    log.info('history detail fullscreen entered', { shotId: selectedId })
+  }
+  const exitDetailFullscreen = () => {
+    setDetailFullscreen(false)
+    log.info('history detail fullscreen exited', { shotId: selectedId })
+  }
+  const childDialogOpen = reportOpen || shareOpen || deleteCandidate !== null
+  const detailRef = useModalFocus<HTMLElement>({
+    triggerRef: fullscreenTriggerRef,
+    onClose: exitDetailFullscreen,
+    active: detailFullscreen,
+    suspended: childDialogOpen,
+  })
+
+  useEffect(() => {
+    if (detailFullscreen) fullscreenTriggerRef.current?.focus()
+  }, [detailFullscreen])
 
   useEffect(() => {
     mounted.current = true
@@ -288,13 +314,13 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
 
   return (
     <main className="wizard-shell history-shell">
-      <header className="page-header">
+      <header className="page-header" {...inertProps(detailFullscreen)} aria-hidden={detailFullscreen || undefined}>
         <BackButton className="back-button" label={t('common.backHome')} onClick={onBack} />
         <div><h1>{t('nav.history')}</h1></div>
         <span className="step-count">{t('history.count', { count: total })}</span>
       </header>
       <div className="history-body">
-        <aside className="history-list-panel">
+        <aside className="history-list-panel" {...inertProps(detailFullscreen)} aria-hidden={detailFullscreen || undefined}>
           {listState === 'loading' && <p role="status">{t('common.loading')}</p>}
           {listState === 'error' && <div role="alert"><p>{t('history.loadFailed')}</p><button type="button" onClick={() => setListNonce((value) => value + 1)}>{t('history.retry')}</button></div>}
           {listState === 'ready' && records.length === 0 && <p className="history-empty">{t('history.empty')}</p>}
@@ -338,7 +364,16 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
             {moreState === 'error' && <p className="history-page-status form-error" role="alert">{t('history.loadMoreFailed')}</p>}
           </div>}
         </aside>
-        <section className="history-detail" aria-label={t('history.detail')} aria-live="polite">
+        <section
+          ref={detailRef}
+          className={`history-detail${detailFullscreen ? ' is-fullscreen' : ''}`}
+          role={detailFullscreen ? 'dialog' : undefined}
+          aria-label={t('history.detail')}
+          aria-live="polite"
+          aria-modal={detailFullscreen || undefined}
+          {...inertProps(detailFullscreen && childDialogOpen)}
+          aria-hidden={detailFullscreen && childDialogOpen ? true : undefined}
+        >
           {detailState === 'idle' && listState === 'ready' && <p className="history-empty">{t('history.emptyDetail')}</p>}
           {detailState === 'loading' && <p role="status">{t('common.loading')}</p>}
           {detailState === 'error' && <div role="alert"><p>{t('history.detailLoadFailed')}</p><button type="button" onClick={() => setDetailNonce((value) => value + 1)}>{t('history.retry')}</button></div>}
@@ -363,6 +398,14 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
                   note={<small className="metric-note">{metrics.actualYield?.source === 'manual' ? t('history.manualYield') : metrics.actualYield ? '' : t('history.noYield')}</small>}
                 />
               </div>
+              <button
+                ref={fullscreenTriggerRef}
+                type="button"
+                className="text-button history-fullscreen-trigger"
+                aria-label={t(detailFullscreen ? 'history.exitFullscreen' : 'history.enterFullscreen')}
+                title={t(detailFullscreen ? 'history.exitFullscreen' : 'history.enterFullscreen')}
+                onClick={detailFullscreen ? exitDetailFullscreen : enterDetailFullscreen}
+              >{t(detailFullscreen ? 'history.exitFullscreen' : 'history.enterFullscreen')}</button>
             </header>
             <div className="history-chart extraction-chart-panel">
               <div className="extraction-chart-top">

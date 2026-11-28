@@ -4,6 +4,7 @@ import type { InstalledSkin } from '../decaid/client'
 import { createLogger } from '../logging/logger'
 import { CheckCircleIcon } from './icons'
 import { useModalFocus } from './useModalFocus'
+import { SystemSettingsActionBar } from './SystemSettingsActionBar'
 
 export interface SkinSettingsClient {
   getSkins(): Promise<InstalledSkin[]>
@@ -89,18 +90,9 @@ export function SystemSkinPanel({ client }: { client: SkinSettingsClient }) {
     }
   }
 
-  return <div className="system-skin-panel">
+  return <div className="system-action-panel system-skin-panel">
     <div className="system-panel-heading">
       <div><h2>{t('system.skins')}</h2><p>{t('system.skinUpdateHint')}</p></div>
-      <button type="button" className="system-secondary-action" disabled={!client.canOpenDashboard()} onClick={() => {
-        setDashboardError(false)
-        try {
-          client.openDashboard()
-        } catch (error) {
-          log.error('open Decaid skin updates failed', { error: String(error) })
-          setDashboardError(true)
-        }
-      }}>{t('system.checkSkinUpdates')}</button>
     </div>
     {dashboardError && <p role="alert">{t('system.dashboardOpenFailed')}</p>}
     {loadState === 'loading' && <p role="status">{t('common.loading')}</p>}
@@ -127,6 +119,17 @@ export function SystemSkinPanel({ client }: { client: SkinSettingsClient }) {
         </div>
       </div>
     </>}
+    <SystemSettingsActionBar>
+      <button type="button" className="text-button wizard-action" disabled={!client.canOpenDashboard()} onClick={() => {
+        setDashboardError(false)
+        try {
+          client.openDashboard()
+        } catch (error) {
+          log.error('open Decaid skin updates failed', { error: String(error) })
+          setDashboardError(true)
+        }
+      }}>{t('system.checkSkinUpdates')}</button>
+    </SystemSettingsActionBar>
     {confirmingSkin && <SkinSwitchConfirmDialog skin={confirmingSkin} triggerRef={triggerRef} onCancel={cancelSwitch} onConfirm={confirmSwitch} />}
   </div>
 }

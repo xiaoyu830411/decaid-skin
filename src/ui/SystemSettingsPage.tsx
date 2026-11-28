@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AccountStatus } from '../decaid/client'
@@ -6,7 +6,7 @@ import { createLogger } from '../logging/logger'
 import { BackButton } from './BackButton'
 import {
   AccountIcon, BatteryIcon, BluetoothIcon, ChevronRightIcon, CoffeeIcon, DisplayIcon,
-  FeedbackIcon, MaintenanceIcon, ManualIcon, PluginIcon, SkinIcon, SystemInfoIcon,
+  FeedbackIcon, GearIcon, MaintenanceIcon, ManualIcon, PluginIcon, SkinIcon, SystemInfoIcon,
 } from './icons'
 import { SystemSkinPanel, type SkinSettingsClient } from './SystemSkinPanel'
 import { SystemDevicesPanel, type DeviceSettingsClient } from './SystemDevicesPanel'
@@ -28,13 +28,18 @@ export interface SystemSettingsClient extends SkinSettingsClient, DeviceSettings
 interface SystemSettingsPageProps {
   client: SystemSettingsClient
   onBack: () => void
+  shotActive: boolean
 }
 
 const log = createLogger('info')
-type SettingsGroup = 'basic' | 'advanced'
-type SettingsCategory = 'account' | 'devices' | 'skins' | 'plugins' | 'display' | 'power' | 'maintenance' | 'feedback' | 'manual' | 'machineInfo' | 'systemInfo'
-const BASIC_CATEGORIES: readonly SettingsCategory[] = ['account', 'devices', 'plugins', 'skins', 'power', 'display', 'maintenance', 'machineInfo', 'systemInfo', 'manual', 'feedback']
-const SETTINGS_GROUPS: readonly SettingsGroup[] = ['basic', 'advanced']
+type SettingsCategory = 'account' | 'devices' | 'skins' | 'plugins' | 'display' | 'power' | 'maintenance' | 'feedback' | 'manual' | 'machineInfo' | 'systemInfo' | 'advanced'
+type SettingsSection = 'personal' | 'devices' | 'support'
+const SETTINGS_CATEGORIES: readonly SettingsCategory[] = ['account', 'skins', 'display', 'devices', 'plugins', 'power', 'maintenance', 'machineInfo', 'systemInfo', 'manual', 'feedback', 'advanced']
+const CATEGORY_SECTIONS: Partial<Record<SettingsCategory, SettingsSection>> = {
+  account: 'personal',
+  devices: 'devices',
+  machineInfo: 'support',
+}
 const CATEGORY_ICONS: Record<SettingsCategory, typeof CoffeeIcon> = {
   account: AccountIcon,
   devices: BluetoothIcon,
@@ -47,6 +52,7 @@ const CATEGORY_ICONS: Record<SettingsCategory, typeof CoffeeIcon> = {
   manual: ManualIcon,
   machineInfo: CoffeeIcon,
   systemInfo: SystemInfoIcon,
+  advanced: GearIcon,
 }
 
 function nextTabIndex(key: string, current: number, count: number): number | null {
@@ -57,10 +63,8 @@ function nextTabIndex(key: string, current: number, count: number): number | nul
   return null
 }
 
-export function SystemSettingsPage({ client, onBack }: SystemSettingsPageProps) {
+export function SystemSettingsPage({ client, onBack, shotActive }: SystemSettingsPageProps) {
   const { t } = useTranslation()
-  const [group, setGroup] = useState<SettingsGroup>('basic')
-  const [focusedGroup, setFocusedGroup] = useState<SettingsGroup>('basic')
   const [category, setCategory] = useState<SettingsCategory>('account')
   const [focusedCategory, setFocusedCategory] = useState<SettingsCategory>('account')
   const [account, setAccount] = useState<AccountStatus | null>(null)
@@ -83,21 +87,12 @@ export function SystemSettingsPage({ client, onBack }: SystemSettingsPageProps) 
   }, [client, accountNonce])
 
   const onCategoryKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const next = nextTabIndex(event.key, BASIC_CATEGORIES.indexOf(focusedCategory), BASIC_CATEGORIES.length)
+    const next = nextTabIndex(event.key, SETTINGS_CATEGORIES.indexOf(focusedCategory), SETTINGS_CATEGORIES.length)
     if (next === null) return
     event.preventDefault()
-    const id = BASIC_CATEGORIES[next]
+    const id = SETTINGS_CATEGORIES[next]
     setFocusedCategory(id)
     document.getElementById(`system-tab-${id}`)?.focus()
-  }
-
-  const onGroupKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const next = nextTabIndex(event.key, SETTINGS_GROUPS.indexOf(focusedGroup), SETTINGS_GROUPS.length)
-    if (next === null) return
-    event.preventDefault()
-    const id = SETTINGS_GROUPS[next]
-    setFocusedGroup(id)
-    document.getElementById(`system-group-${id}`)?.focus()
   }
 
   return (
@@ -106,67 +101,63 @@ export function SystemSettingsPage({ client, onBack }: SystemSettingsPageProps) 
         <BackButton className="back-button" label={t('common.backHome')} onClick={onBack} />
         <div><h1>{t('nav.systemSettings')}</h1></div>
       </header>
-      <div className="system-settings-groups" role="tablist" aria-label={t('system.groups')} onKeyDown={onGroupKeyDown}>
-        {SETTINGS_GROUPS.map((id) => (
-          <button key={id} id={`system-group-${id}`} type="button" role="tab" tabIndex={focusedGroup === id ? 0 : -1} aria-selected={group === id} aria-controls={group === id ? `system-group-panel-${id}` : undefined} onClick={() => {
-            setGroup(id)
-            setFocusedGroup(id)
-          }}>
-            {t(`system.${id}Settings`)}
-          </button>
-        ))}
-      </div>
-      {group === 'basic' ? <div id="system-group-panel-basic" className="system-settings-layout" role="tabpanel" aria-labelledby="system-group-basic">
+      <div className="system-settings-layout">
         <nav className="system-settings-tabs" role="tablist" aria-label={t('system.categories')} onKeyDown={onCategoryKeyDown}>
-          {BASIC_CATEGORIES.map((id) => {
+          {SETTINGS_CATEGORIES.map((id) => {
             const Icon = CATEGORY_ICONS[id]
-            return <button key={id} id={`system-tab-${id}`} type="button" role="tab" aria-label={t(`system.${id}`)} tabIndex={focusedCategory === id ? 0 : -1} aria-selected={category === id} aria-controls={category === id ? `system-panel-${id}` : undefined} onClick={() => {
-              setCategory(id)
-              setFocusedCategory(id)
-            }}>
-              <Icon className="system-category-icon" />
-              <span className="system-category-copy" aria-hidden="true">
-                <strong>{t(`system.${id}`)}</strong>
-                <small>{t(`system.categoryNotes.${id}`)}</small>
-              </span>
-              <ChevronRightIcon className="system-category-chevron" />
-            </button>
+            const section = CATEGORY_SECTIONS[id]
+            const label = t(id === 'advanced' ? 'system.advancedSettings' : `system.${id}`)
+            return <Fragment key={id}>
+              {section && <div className="system-settings-section" aria-hidden="true">{t(`system.navGroups.${section}`)}</div>}
+              <button id={`system-tab-${id}`} className={id === 'advanced' ? 'system-category-standalone' : undefined} type="button" role="tab" aria-label={label} tabIndex={focusedCategory === id ? 0 : -1} aria-selected={category === id} aria-controls={category === id ? `system-panel-${id}` : undefined} onClick={() => {
+                setCategory(id)
+                setFocusedCategory(id)
+              }}>
+                <Icon className="system-category-icon" />
+                <span className="system-category-copy" aria-hidden="true">
+                  <strong>{label}</strong>
+                  <small>{t(`system.categoryNotes.${id}`)}</small>
+                </span>
+                <ChevronRightIcon className="system-category-chevron" />
+              </button>
+            </Fragment>
           })}
         </nav>
         <section key={category} id={`system-panel-${category}`} className="system-settings-panel" role="tabpanel" aria-labelledby={`system-tab-${category}`}>
-          {category === 'devices' && <SystemDevicesPanel client={client} />}
-          {category === 'skins' && <SystemSkinPanel client={client} />}
-          {category === 'plugins' && <SystemPluginsPanel client={client} />}
-          {category === 'display' && <SystemDisplayPanel client={client} />}
-          {category === 'power' && <SystemPowerPanel client={client} />}
-          {category === 'maintenance' && <SystemMaintenancePanel client={client} />}
-          {category === 'feedback' && <SystemFeedbackPanel client={client} />}
-          {category === 'manual' && <SystemManualPanel />}
-          {category === 'machineInfo' && <SystemInformationPanel client={client} kind="machine" />}
-          {category === 'systemInfo' && <SystemInformationPanel client={client} kind="system" />}
-          {category === 'account' && <>
-            <h2>{t('system.account')}</h2>
-            {accountState === 'loading' && <p role="status">{t('common.loading')}</p>}
-            {accountState === 'error' && <div role="alert"><p>{t('system.accountLoadFailed')}</p><button type="button" onClick={() => setAccountNonce((value) => value + 1)}>{t('system.retry')}</button></div>}
-            {accountState === 'ready' && account !== null && <p className="system-account-status" role="status">{t(account.loggedIn ? 'system.accountAuthorized' : 'system.accountNotAuthorized')}</p>}
-            <p>{t('system.accountNativeHint')}</p>
-            {client.canOpenDashboard()
-              ? <button type="button" className="system-primary-action" onClick={() => {
-                setDashboardError(false)
-                try {
-                  client.openDashboard()
-                } catch (error) {
-                  log.error('open Decaid dashboard failed', { error: String(error) })
-                  setDashboardError(true)
-                }
-              }}><span>{t('system.manageAccount')}</span><span aria-hidden="true">↗</span></button>
-              : <p className="system-bridge-hint">{t('system.dashboardUnavailable')}</p>}
-            {dashboardError && <p role="alert">{t('system.dashboardOpenFailed')}</p>}
-          </>}
+          <div className="system-settings-panel-inner">
+            {category === 'devices' && <SystemDevicesPanel client={client} shotActive={shotActive} />}
+            {category === 'skins' && <SystemSkinPanel client={client} />}
+            {category === 'plugins' && <SystemPluginsPanel client={client} />}
+            {category === 'display' && <SystemDisplayPanel client={client} />}
+            {category === 'power' && <SystemPowerPanel client={client} />}
+            {category === 'maintenance' && <SystemMaintenancePanel client={client} />}
+            {category === 'feedback' && <SystemFeedbackPanel client={client} />}
+            {category === 'manual' && <SystemManualPanel />}
+            {category === 'machineInfo' && <SystemInformationPanel client={client} kind="machine" />}
+            {category === 'systemInfo' && <SystemInformationPanel client={client} kind="system" />}
+            {category === 'advanced' && <SystemAdvancedPanel client={client} />}
+            {category === 'account' && <>
+              <h2>{t('system.account')}</h2>
+              {accountState === 'loading' && <p role="status">{t('common.loading')}</p>}
+              {accountState === 'error' && <div role="alert"><p>{t('system.accountLoadFailed')}</p><button type="button" onClick={() => setAccountNonce((value) => value + 1)}>{t('system.retry')}</button></div>}
+              {accountState === 'ready' && account !== null && <p className="system-account-status" role="status">{t(account.loggedIn ? 'system.accountAuthorized' : 'system.accountNotAuthorized')}</p>}
+              <p>{t('system.accountNativeHint')}</p>
+              {client.canOpenDashboard()
+                ? <button type="button" className="system-primary-action" onClick={() => {
+                  setDashboardError(false)
+                  try {
+                    client.openDashboard()
+                  } catch (error) {
+                    log.error('open Decaid dashboard failed', { error: String(error) })
+                    setDashboardError(true)
+                  }
+                }}><span>{t('system.manageAccount')}</span><span aria-hidden="true">↗</span></button>
+                : <p className="system-bridge-hint">{t('system.dashboardUnavailable')}</p>}
+              {dashboardError && <p role="alert">{t('system.dashboardOpenFailed')}</p>}
+            </>}
+          </div>
         </section>
-      </div> : <section id="system-group-panel-advanced" className="system-settings-panel system-advanced-panel" role="tabpanel" aria-labelledby="system-group-advanced">
-        <SystemAdvancedPanel client={client} />
-      </section>}
+      </div>
     </main>
   )
 }

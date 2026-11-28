@@ -34,7 +34,7 @@ export interface HomeClient {
   getWorkflowUtilities(): Promise<WorkflowUtilities>
   putWorkflow(patch: WorkflowPatch): Promise<void>
   getDevices(): Promise<DeviceInfo[]>
-  connectDevice(deviceId: string): Promise<DeviceConnectResult>
+  connectDevice(deviceId: string, connectionRole?: DeviceInfo['connectionRole']): Promise<DeviceConnectResult>
   scanAndConnectDevice(deviceId: string): Promise<DeviceConnectResult>
   subscribeDeviceManagementSnapshots(
     listener: (snapshot: DeviceManagementSnapshot) => void,
