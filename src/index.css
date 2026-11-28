@@ -3384,6 +3384,68 @@ html.app-viewport-active #root {
   font-weight: 650;
 }
 
+.recommended-colors {
+  margin-bottom: 12px;
+}
+
+.recommended-colors-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.recommended-colors-scroll {
+  max-width: 100%;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.recommended-color-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 44px);
+  gap: 8px;
+  width: max-content;
+}
+
+.recommended-color {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.recommended-color > span {
+  display: block;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(81, 76, 69, .25);
+  border-radius: 50%;
+}
+
+.recommended-color[aria-pressed='true'] > span {
+  box-shadow: 0 0 0 2px var(--page-bg), 0 0 0 4px var(--drink-accent);
+}
+
+.recommended-color:focus-visible {
+  outline: 2px solid var(--drink-accent);
+  outline-offset: 1px;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -3682,10 +3744,10 @@ html.app-viewport-active #root {
 }
 
 .wizard-profile-info strong {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 .wizard-profile-info span,
@@ -3693,11 +3755,39 @@ html.app-viewport-active #root {
   margin-top: 5px;
   color: var(--muted);
   font-size: 10px;
+  line-height: 1.5;
 }
 
-.wizard-profile > svg:last-child:not(.profile-sparkline) {
+.wizard-profile-info .wizard-profile-description {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.wizard-profile-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 20px;
+  min-height: 20px;
+}
+
+.wizard-profile-state svg {
   width: 20px;
   height: 20px;
+  flex: 0 0 20px;
+}
+
+.wizard-profile-favorite {
+  color: var(--drink-accent, #736551);
+}
+
+.wizard-profile-state > svg {
   color: #4b755c;
 }
 

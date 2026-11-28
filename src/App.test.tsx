@@ -697,7 +697,7 @@ describe('P04 整理全部饮品', () => {
     expect(screen.queryByText('尚未实现')).toBeNull()
     expect(screen.getByText('1 / 3')).toBeTruthy()
     expect(screen.getByRole('button', { name: '下一步' })).toBeTruthy()
-    expect((document.querySelector('.drink-wizard') as HTMLElement).style.backgroundColor).toBe('rgb(242, 227, 205)')
+    expect((document.querySelector('.drink-wizard') as HTMLElement).style.backgroundColor).toBe('rgb(234, 220, 201)')
     fireEvent.click(screen.getByRole('button', { name: '返回整理饮品' }))
     expect(await screen.findByRole('heading', { name: '整理饮品', level: 1 })).toBeTruthy()
     expect(await screen.findByRole('article', { name: '浓缩，当前位置 1' })).toBeTruthy()
@@ -936,6 +936,116 @@ describe('P05 饮品三步向导', () => {
     expect(wheel.value).toBe('#eadcc9')
     expect(text.getAttribute('aria-describedby')).toBe('background-color-hint')
     expect(text.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+  it('背景颜色提供一排八个固定推荐色，选择、手动匹配和非法草稿都同步选中态', async () => {
+    const client = fakeClient()
+    await openNewWizard(client)
+    const colorField = screen.getByRole('group', { name: '背景颜色' })
+    const palette = within(colorField).getByRole('group', { name: '推荐颜色' })
+    const colors = ['#F6E2C1', '#F2CDC4', '#E0BAA3', '#E4BEC7', '#E5E9DC', '#F2E3CD', '#EDD9D2', '#F8FADB']
+    const scrollArea = palette.querySelector('.recommended-colors-scroll')
+    const buttons = colors.map((color) => within(palette).getByRole('button', { name: `推荐颜色 ${color}` }))
+    const input = within(colorField).getByRole('textbox', { name: '背景颜色值' }) as HTMLInputElement
+    const wheel = within(colorField).getByLabelText('色轮选择') as HTMLInputElement
+
+    expect(within(palette).getAllByRole('button')).toHaveLength(8)
+    expect(scrollArea).not.toBeNull()
+    expect(scrollArea?.querySelectorAll('.recommended-color')).toHaveLength(8)
+    expect(palette.compareDocumentPosition(wheel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    for (const button of buttons) {
+      expect(button.textContent).toBe('')
+      expect(button.getAttribute('aria-pressed')).toBe('false')
+    }
+
+    fireEvent.click(buttons[0])
+    expect(input.value).toBe('#F6E2C1')
+    expect(wheel.value).toBe('#f6e2c1')
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.change(input, { target: { value: '#f2cdc4' } })
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('false')
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(input, { target: { value: '#123456' } })
+    expect(buttons.every((button) => button.getAttribute('aria-pressed') === 'false')).toBe(true)
+    fireEvent.change(input, { target: { value: 'invalid' } })
+    expect(buttons.every((button) => button.getAttribute('aria-pressed') === 'false')).toBe(true)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+
+    fireEvent.click(buttons[2])
+    expect(input.value).toBe('#E0BAA3')
+    expect(wheel.value).toBe('#e0baa3')
+    expect(input.getAttribute('aria-invalid')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true')
+    expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything())
+  })
+  it('有效草稿主题在整个向导实时预览，保存前不写饮品且保存后沿用预览值', async () => {
+    const client = fakeClient()
+    client.getProfiles.mockResolvedValue([appProfileFixture])
+    await openNewWizard(client)
+    const wizard = document.querySelector('.drink-wizard') as HTMLElement
+    const input = screen.getByRole('textbox', { name: '背景颜色值' }) as HTMLInputElement
+    const wheel = screen.getByLabelText('色轮选择') as HTMLInputElement
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#eadcc9')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#765037')
+
+    fireEvent.click(screen.getByRole('button', { name: '推荐颜色 #F6E2C1' }))
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#F6E2C1')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#7B6237')
+    fireEvent.change(input, { target: { value: 'rgb(229, 233, 220)' } })
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#E5E9DC')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#667B37')
+    fireEvent.change(wheel, { target: { value: '#f8fadb' } })
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#F8FADB')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#777B37')
+
+    fireEvent.change(input, { target: { value: 'invalid' } })
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#F8FADB')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#777B37')
+    fireEvent.click(screen.getByRole('button', { name: '茶' }))
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#e2eadb')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#52704b')
+    fireEvent.click(screen.getByRole('button', { name: '推荐颜色 #F8FADB' }))
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '实时预览' } })
+    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '先预览，再保存。' } })
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#F8FADB')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#777B37')
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    await screen.findByRole('button', { name: /Adaptive v2/ })
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#F8FADB')
+    expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything())
+
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+    await screen.findByRole('heading', { name: '实时预览', level: 1 })
+    expect((client.readDrinks() as DrinkStore).coverFlow[3]).toMatchObject({
+      themeColor: '#F8FADB', accentColor: '#777B37',
+      automaticThemeColor: '#E2EADB', automaticAccentColor: '#52704B',
+    })
+    expect((document.querySelector('.home') as HTMLElement).style.getPropertyValue('--page-bg')).toBe('#F8FADB')
+  })
+  it('编辑非当前饮品从该草稿开始预览，未保存退出恢复原主题', async () => {
+    const client = fakeClient()
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '整理饮品' }))
+    await screen.findByRole('article', { name: '浓缩，当前位置 1' })
+    fireEvent.click(screen.getByRole('button', { name: '编辑手冲' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    const wizard = document.querySelector('.drink-wizard') as HTMLElement
+
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#edd9d2')
+    expect(wizard.style.getPropertyValue('--drink-accent')).toBe('#a34f45')
+    expect(screen.getByRole('button', { name: '推荐颜色 #EDD9D2' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '推荐颜色 #F2E3CD' }))
+    expect(wizard.style.getPropertyValue('--page-bg')).toBe('#F2E3CD')
+    expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything())
+
+    fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
+    await screen.findByRole('heading', { name: '整理饮品', level: 1 })
+    expect((document.querySelector('.organize-shell') as HTMLElement).style.getPropertyValue('--page-bg')).toBe('#f2e3cd')
+    expect((client.readDrinks() as DrinkStore).coverFlow[1].themeColor).toBe('#edd9d2')
   })
   it('同一图标自动配色稳定，切换图标同步更新背景色草稿和自动副本', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.999)
@@ -1407,6 +1517,71 @@ describe('P05 饮品三步向导', () => {
     expect(screen.getByRole('button', { name: /Adaptive v2/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /My Filter/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Cleaning flush/ })).toBeNull()
+  })
+  it('第三步复用自由创作的官方中文标题，并保留原始描述', async () => {
+    const client = fakeClient()
+    const official: ProfileRecord = {
+      ...appProfileFixture,
+      isDefault: true,
+      metadata: { source: 'bundled', filename: 'Default1.json' },
+      profile: { ...appProfileFixture.profile, title: 'Default', notes: 'Original notes remain untranslated.' },
+    }
+    client.getProfiles.mockResolvedValue([official])
+    await openNewWizard(client)
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '中文曲线' } })
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+
+    const card = await screen.findByRole('button', { name: /基本/ })
+    expect(within(card).getByText('基本', { exact: true })).toBeTruthy()
+    expect(within(card).queryByText('Default', { exact: true })).toBeNull()
+    expect(within(card).getByText('Original notes remain untranslated.')).toBeTruthy()
+    expect(within(card).queryByText('30 s')).toBeNull()
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索曲线' }), { target: { value: '基本' } })
+    expect(screen.getByRole('button', { name: /基本/ })).toBe(card)
+  })
+  it('第三步按收藏和本地化显示名排序，显示只读爱心与描述且搜索不改选', async () => {
+    const client = fakeClient()
+    const profile = (id: string, title: string, notes: string): ProfileRecord => ({
+      ...appProfileFixture,
+      id,
+      metadata: { source: 'user' },
+      profile: { ...appProfileFixture.profile, title, notes },
+    })
+    const zulu = profile('profile:00000000000000000001', 'Zulu', 'Zulu description')
+    const alpha = profile('profile:00000000000000000002', 'Alpha', '   ')
+    const beta = profile('profile:00000000000000000003', 'Beta', 'Beta description')
+    const gamma = profile('profile:00000000000000000004', 'Gamma', 'Gamma description')
+    client.getProfiles.mockResolvedValue([zulu, alpha, beta, gamma])
+    client.setProfileFavorites({ schemaVersion: 1, ids: [zulu.id, beta.id] })
+    await openNewWizard(client)
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '排序饮品' } })
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+
+    await screen.findByRole('button', { name: /Beta/ })
+    const cards = () => Array.from(document.querySelectorAll('.wizard-profile')) as HTMLButtonElement[]
+    const titles = () => cards().map((card) => card.querySelector('strong')?.textContent)
+    await waitFor(() => expect(titles()).toEqual(['Beta', 'Zulu', 'Alpha', 'Gamma']))
+    const betaCard = screen.getByRole('button', { name: /Beta/ })
+    const zuluCard = screen.getByRole('button', { name: /Zulu/ })
+    const alphaCard = screen.getByRole('button', { name: /Alpha/ })
+    expect(betaCard.getAttribute('aria-pressed')).toBe('true')
+    expect(within(betaCard).getByRole('img', { name: '已收藏' })).toBeTruthy()
+    expect(within(zuluCard).getByRole('img', { name: '已收藏' })).toBeTruthy()
+    expect(within(betaCard).queryByRole('button')).toBeNull()
+    expect(within(alphaCard).queryByRole('img', { name: '已收藏' })).toBeNull()
+    expect(within(betaCard).getByText('Beta description')).toBeTruthy()
+    expect(within(alphaCard).getByText('暂无描述')).toBeTruthy()
+    for (const card of cards()) expect(within(card).queryByText('30 s')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /Gamma/ }))
+    const search = screen.getByRole('searchbox', { name: '搜索曲线' })
+    fireEvent.change(search, { target: { value: 'Alpha' } })
+    expect(titles()).toEqual(['Alpha'])
+    fireEvent.change(search, { target: { value: '' } })
+    expect(titles()).toEqual(['Beta', 'Zulu', 'Alpha', 'Gamma'])
+    expect(screen.getByRole('button', { name: /Gamma/ }).getAttribute('aria-pressed')).toBe('true')
   })
   it('第三步 Profile 读取失败会保留向导，并可重新读取', async () => {
     const client = fakeClient()
