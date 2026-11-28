@@ -5121,10 +5121,27 @@ html.app-viewport-active #root {
   overflow-y: auto;
 }
 
+/* 同一详情 DOM 直接切换为应用内全屏；低于 45 的弹窗层，保留其上的分享与报告。 */
+.history-detail.is-fullscreen {
+  position: fixed;
+  z-index: 44;
+  inset: 0;
+  width: 100%;
+  height: var(--app-vh, 100dvh);
+  padding: 16px 24px 18px;
+  background: var(--page-bg, #f4efe6);
+}
+
 .history-summary {
-  grid-template-columns: minmax(120px, .8fr) minmax(0, 2.2fr);
+  grid-template-columns: minmax(120px, .8fr) minmax(0, 2.2fr) max-content;
   gap: 20px;
   margin-bottom: 6px;
+}
+
+.history-fullscreen-trigger {
+  align-self: center;
+  justify-self: end;
+  white-space: nowrap;
 }
 
 .history-summary .extraction-summary-metrics {
@@ -5522,7 +5539,7 @@ html.app-viewport-active #root {
   }
 
   .history-summary {
-    grid-template-columns: minmax(90px, .65fr) minmax(0, 2.35fr);
+    grid-template-columns: minmax(90px, .65fr) minmax(0, 2.35fr) max-content;
     gap: 10px;
     margin-bottom: 2px;
   }
