@@ -57,7 +57,7 @@ export type HomeNavigationPage =
 interface HomeProps {
   client: HomeClient
   onNavigate: (page: HomeNavigationPage) => void
-  onEditDrink?: (drinkId: string) => void
+  onEditDrink?: (drink: Drink) => void
   onActiveDrinkChange?: (drink: Drink) => void
   focusDrinkId?: string | null
   onFocusDrinkHandled?: () => void
@@ -658,7 +658,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                         <div className="drink-card-top">
                           <span className="drink-number">{String(index + 1).padStart(2, '0')} / {String(drinks.length).padStart(2, '0')}</span>
                           {index === currentIndex && onEditDrink && (
-                            <button type="button" className="edit-drink" aria-label={t('home.editDrink', { name: content.name })} onClick={() => onEditDrink(drink.id)}>
+                            <button type="button" className="edit-drink" aria-label={t('home.editDrink', { name: content.name })} onClick={() => onEditDrink(drink)}>
                               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-.7 4.7L8 20l11-11-4-4L4 16ZM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                               <span>{t('home.edit')}</span>
                             </button>

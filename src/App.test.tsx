@@ -2116,6 +2116,30 @@ describe('P05 饮品分享', () => {
     await screen.findByRole('heading', { name: '新建饮品', level: 1 })
   }
 
+  it('主页编辑按钮首次出现即可打开对应饮品，不依赖后续状态回传', async () => {
+    const client = fakeClient()
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    const { container } = await renderApp(client)
+    let notifyClicked: (() => void) | undefined
+    const clicked = new Promise<void>((resolve) => { notifyClicked = resolve })
+    const observer = new MutationObserver(() => {
+      const button = Array.from(container.querySelectorAll('button'))
+        .find((candidate) => candidate.getAttribute('aria-label') === '编辑浓缩')
+      if (!button) return
+      observer.disconnect()
+      fireEvent.click(button)
+      notifyClicked?.()
+    })
+    try {
+      observer.observe(container, { childList: true, subtree: true })
+      await clicked
+      expect(await screen.findByRole('heading', { name: '编辑饮品', level: 1 })).toBeTruthy()
+      expect((screen.getByLabelText('饮品名称') as HTMLInputElement).value).toBe('浓缩')
+    } finally {
+      observer.disconnect()
+    }
+  })
+
   it('编辑向导第 3 步本机分享饮品：写入小快照并打开系统浏览器，不谎报已保存', async () => {
     const client = fakeClient()
     client.getSkinServerStatus.mockResolvedValue({ serving: true, port: 24800 })

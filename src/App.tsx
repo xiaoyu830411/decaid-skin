@@ -356,13 +356,9 @@ export function App({ storage = window.localStorage, client: providedClient }: A
 
   return (
     <>
-      <Home client={client} machineSnapshot={machineSnapshot} machineConnection={machineConnection} wakeNonce={wakeNonce} scaleReminderIgnored={ignoredScaleReminderWake !== null && ignoredScaleReminderWake === wakeNonce} onScaleReminderIgnore={() => setIgnoredScaleReminderWake(wakeNonce)} extractionVisible={extractionVisible} onNavigate={(page) => setStage(page)} onEditDrink={(drinkId) => {
-        if (activeDrink?.id !== drinkId) {
-          log.warn('edit drink ignored because active drink does not match', { drinkId, activeDrinkId: activeDrink?.id })
-          return
-        }
-        log.info('open drink editor', { drinkId, origin: 'home' })
-        setEditingDrink(activeDrink)
+      <Home client={client} machineSnapshot={machineSnapshot} machineConnection={machineConnection} wakeNonce={wakeNonce} scaleReminderIgnored={ignoredScaleReminderWake !== null && ignoredScaleReminderWake === wakeNonce} onScaleReminderIgnore={() => setIgnoredScaleReminderWake(wakeNonce)} extractionVisible={extractionVisible} onNavigate={(page) => setStage(page)} onEditDrink={(drink) => {
+        log.info('open drink editor', { drinkId: drink.id, origin: 'home' })
+        setEditingDrink(drink)
         setEditingOrigin('home')
         setStage('editDrink')
       }} onActiveDrinkChange={setActiveDrink} focusDrinkId={homeFocusDrinkId} onFocusDrinkHandled={() => setHomeFocusDrinkId(null)} />
