@@ -1,11 +1,11 @@
 import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next'
 import type { i18n as I18nInstance } from 'i18next'
 import { initI18n } from '../i18n'
 import { parseShotRecord } from '../decaid/shots'
 import { DEFAULT_DRINK_STORE } from '../drinks/model'
-import { HistoryPage } from './HistoryPage'
+import { HistoryPage, type HistoryClient } from './HistoryPage'
 import type { HistoryShareClient } from './HistoryShare'
 
 let i18n: I18nInstance
@@ -77,5 +77,109 @@ describe('萃取历史详情分享入口', () => {
       shotId: 'shot-history', hasMeasurements: true,
       pageBackground: DEFAULT_DRINK_STORE.coverFlow[0].themeColor,
     }))
+  })
+})
+
+describe('萃取历史详情全屏', () => {
+  function createClient() {
+    const detail = parseShotRecord(nativeShot)!
+    const client: HistoryClient & Partial<HistoryShareClient> = {
+      getShots: vi.fn().mockResolvedValue({ items: [detail], total: 1, limit: 20, offset: 0 }),
+      getShot: vi.fn().mockResolvedValue(detail),
+      deleteShot: vi.fn(),
+    }
+    return client
+  }
+
+  async function renderHistory(client: HistoryClient & Partial<HistoryShareClient>) {
+    render(<I18nextProvider i18n={i18n}><HistoryPage client={client} currentDrink={DEFAULT_DRINK_STORE.coverFlow[0]} onBack={vi.fn()} /></I18nextProvider>)
+    return screen.findByRole('region', { name: '萃取记录详情' })
+  }
+
+  it('在同一详情 DOM 上切换全屏，保留时刻回读且不重新请求 Shot', async () => {
+    const client = createClient()
+    const detailRegion = await renderHistory(client)
+    const chart = within(detailRegion).getByRole('slider', { name: '完整萃取曲线' })
+    chart.focus()
+    fireEvent.keyDown(chart, { key: 'End' })
+    const readout = within(detailRegion).getByRole('region', { name: '历史时刻数据' })
+    const enter = screen.getByRole('button', { name: '全屏查看' })
+    expect(enter.closest('.history-summary')).not.toBeNull()
+    expect(enter.textContent).toBe('全屏查看')
+    expect(enter.querySelector('svg')).toBeNull()
+
+    fireEvent.click(enter)
+
+    const fullscreen = screen.getByRole('dialog', { name: '萃取记录详情' })
+    expect(fullscreen).toBe(detailRegion)
+    expect(fullscreen.classList.contains('is-fullscreen')).toBe(true)
+    expect(fullscreen.getAttribute('aria-modal')).toBe('true')
+    expect(within(fullscreen).getByRole('region', { name: '历史时刻数据' })).toBe(readout)
+    expect(client.getShot).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('.history-list-panel')?.hasAttribute('inert')).toBe(true)
+    expect(document.querySelector('.history-shell > .page-header')?.hasAttribute('inert')).toBe(true)
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '查看阶段报告' }))
+    fireEvent.keyDown(document, { key: 'Tab' })
+    const exit = screen.getByRole('button', { name: '恢复查看' })
+    expect(exit.textContent).toBe('恢复查看')
+    expect(exit.querySelector('svg')).toBeNull()
+    expect(document.activeElement).toBe(exit)
+
+    screen.getByRole('button', { name: '查看阶段报告' }).focus()
+    fireEvent.click(exit)
+    expect(screen.getByRole('region', { name: '萃取记录详情' })).toBe(detailRegion)
+    expect(within(detailRegion).getByRole('region', { name: '历史时刻数据' })).toBe(readout)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '全屏查看' }))
+    expect(document.querySelector('.history-list-panel')?.hasAttribute('inert')).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: '全屏查看' }))
+    chart.focus()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '萃取记录详情' })).toBeNull()
+    expect(screen.getByRole('region', { name: '萃取记录详情' })).toBe(detailRegion)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '全屏查看' }))
+    expect(client.getShot).toHaveBeenCalledTimes(1)
+  })
+
+  it('全屏上的阶段报告只响应最上层 Escape，并恢复入口焦点', async () => {
+    await renderHistory(createClient())
+    fireEvent.click(screen.getByRole('button', { name: '全屏查看' }))
+    const fullscreen = screen.getByRole('dialog', { name: '萃取记录详情' })
+    const reportTrigger = screen.getByRole('button', { name: '查看阶段报告' })
+    fireEvent.click(reportTrigger)
+    expect(screen.getByRole('dialog', { name: '阶段报告' })).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog', { name: '阶段报告' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: '萃取记录详情' })).toBe(fullscreen)
+    expect(document.activeElement).toBe(reportTrigger)
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '萃取记录详情' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '全屏查看' }))
+  })
+
+  it('全屏上的分享弹窗关闭后仍保留全屏与分享入口焦点', async () => {
+    const client = createClient()
+    client.getSystemInfo = vi.fn()
+    client.getSkinServerStatus = vi.fn()
+    client.setStore = vi.fn()
+    client.openExternal = vi.fn()
+    await renderHistory(client)
+    fireEvent.click(screen.getByRole('button', { name: '全屏查看' }))
+    const fullscreen = screen.getByRole('dialog', { name: '萃取记录详情' })
+    const shareTrigger = screen.getByRole('button', { name: '分享萃取记录' })
+    fireEvent.click(shareTrigger)
+    expect(screen.getByRole('dialog', { name: '分享萃取记录' })).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog', { name: '分享萃取记录' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: '萃取记录详情' })).toBe(fullscreen)
+    expect(document.activeElement).toBe(shareTrigger)
+    expect(client.setStore).not.toHaveBeenCalled()
   })
 })

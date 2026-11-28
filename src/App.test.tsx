@@ -5260,6 +5260,42 @@ describe('P07 萃取历史', () => {
     expect(within(detailRegion).queryByText('峰值压力')).toBeNull()
     expect(detailRegion.querySelector('.history-metrics')).toBeNull()
   })
+  it('全屏历史详情在机器接管后恢复同一 Shot 与时刻回读', async () => {
+    const client = fakeClient()
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    client.getShots.mockResolvedValue({ items: [summary], total: 1, limit: 20, offset: 0 })
+    client.getShot.mockResolvedValue(detail)
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: '萃取历史' }))
+    const enter = await screen.findByRole('button', { name: '全屏查看' })
+    const detailElement = document.querySelector('.history-detail') as HTMLElement
+    const chart = screen.getByRole('slider', { name: '完整萃取曲线' })
+    fireEvent.keyDown(chart, { key: 'End' })
+    const readout = screen.getByRole('region', { name: '历史时刻数据' })
+    fireEvent.click(enter)
+    expect(detailElement.classList.contains('is-fullscreen')).toBe(true)
+
+    act(() => client.emitSnapshot({
+      state: 'espresso', substate: 'pouring', timestamp: '2026-11-19T00:10:00.000Z',
+      pressure: 8.8, flow: 2.4, profileFrame: 0,
+    }))
+    const stop = await screen.findByRole('button', { name: '停止' })
+    stop.focus()
+    expect(screen.queryByRole('dialog', { name: '萃取记录详情' })).toBeNull()
+    expect(document.querySelector('.history-detail')).toBe(detailElement)
+    expect(detailElement.classList.contains('is-fullscreen')).toBe(true)
+    expect(document.querySelector('.shot-history-readout')).toBe(readout)
+    expect(fireEvent.keyDown(document, { key: 'Tab' })).toBe(true)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(detailElement.classList.contains('is-fullscreen')).toBe(true)
+
+    act(() => client.emitSnapshot({ state: 'idle', substate: 'idle', timestamp: '2026-11-19T00:10:05.000Z' }))
+    fireEvent.click(await screen.findByRole('button', { name: '返回萃取历史' }))
+
+    expect(await screen.findByRole('dialog', { name: '萃取记录详情' })).toBe(detailElement)
+    expect(screen.getByRole('region', { name: '历史时刻数据' })).toBe(readout)
+  })
+
   it('历史本机分享保存分享时主页当前饮品背景，而不是历史记录或默认色', async () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
