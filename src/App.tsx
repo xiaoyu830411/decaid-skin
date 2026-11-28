@@ -347,7 +347,7 @@ export function App({ storage = window.localStorage, client: providedClient }: A
   }
 
   if (stage === 'systemSettings') {
-    return <SystemSettingsPage client={client} onBack={returnHome} />
+    return <SystemSettingsPage client={client} onBack={returnHome} shotActive={machineSnapshot?.state === 'espresso' && machineSnapshot.substate !== 'pouringDone'} />
   }
 
   if (stage !== 'home') {

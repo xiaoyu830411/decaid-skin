@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GatewayMode, LogLevel, SystemSettingsPatch, SystemSettingsState, ThemeMode } from '../decaid/client'
 import { createLogger } from '../logging/logger'
+import { SystemSettingsActionBar } from './SystemSettingsActionBar'
 
 export interface AdvancedSettingsClient {
   getSystemSettings(): Promise<SystemSettingsState>
@@ -73,25 +74,29 @@ export function SystemAdvancedPanel({ client }: { client: AdvancedSettingsClient
     current: T
     patch: (value: T) => SystemSettingsPatch
     label: (value: T) => string
-  }) => <fieldset className="system-choice-field" disabled={pending}>
+  }) => <fieldset className="system-choice-field system-choice-card-field" disabled={pending}>
     <legend>{legend}</legend>
     <div role="radiogroup" aria-label={legend}>
-      {values.map((value) => <label key={value} className="system-choice"><input type="radio" name={name} value={value} checked={current === value} onChange={() => update(patch(value))} /><span>{label(value)}</span></label>)}
+      {values.map((value) => <label key={value} className="system-choice system-choice-card"><input type="radio" name={name} value={value} checked={current === value} onChange={() => update(patch(value))} /><span>{label(value)}</span></label>)}
     </div>
   </fieldset>
 
-  return <>
-    {loadState === 'loading' && <p role="status">{t('common.loading')}</p>}
-    {loadState === 'error' && <div role="alert"><p>{t('system.advancedLoadFailed')}</p><button type="button" onClick={() => setLoadNonce((value) => value + 1)}>{t('system.retry')}</button></div>}
-    {loadState === 'ready' && settings && <>
-      {choiceGroup({ legend: t('system.themeMode'), name: 'themeMode', values: THEME_MODES, current: settings.themeMode, patch: (value) => ({ themeMode: value }), label: (value) => t(`system.advancedOptions.themeMode.${value}`) })}
-      {choiceGroup({ legend: t('system.gatewayMode'), name: 'gatewayMode', values: GATEWAY_MODES, current: settings.gatewayMode, patch: (value) => ({ gatewayMode: value }), label: (value) => t(`system.advancedOptions.gatewayMode.${value}`) })}
-      {choiceGroup({ legend: t('system.logLevel'), name: 'logLevel', values: LOG_LEVELS, current: settings.logLevel, patch: (value) => ({ logLevel: value }), label: (value) => t(`system.advancedOptions.logLevel.${value}`) })}
-      {actionError && <p role="alert">{t('system.advancedUpdateFailed')}</p>}
-    </>}
-    <div className="system-native-advanced">
+  return <div className="system-action-panel system-advanced-panel">
+    <div className="system-panel-heading"><div><h2>{t('system.advancedSettings')}</h2></div></div>
+    <div className="system-action-scroll">
+      {loadState === 'loading' && <p role="status">{t('common.loading')}</p>}
+      {loadState === 'error' && <div role="alert"><p>{t('system.advancedLoadFailed')}</p><button type="button" onClick={() => setLoadNonce((value) => value + 1)}>{t('system.retry')}</button></div>}
+      {loadState === 'ready' && settings && <div className="system-settings-form">
+        {choiceGroup({ legend: t('system.themeMode'), name: 'themeMode', values: THEME_MODES, current: settings.themeMode, patch: (value) => ({ themeMode: value }), label: (value) => t(`system.advancedOptions.themeMode.${value}`) })}
+        {choiceGroup({ legend: t('system.gatewayMode'), name: 'gatewayMode', values: GATEWAY_MODES, current: settings.gatewayMode, patch: (value) => ({ gatewayMode: value }), label: (value) => t(`system.advancedOptions.gatewayMode.${value}`) })}
+        {choiceGroup({ legend: t('system.logLevel'), name: 'logLevel', values: LOG_LEVELS, current: settings.logLevel, patch: (value) => ({ logLevel: value }), label: (value) => t(`system.advancedOptions.logLevel.${value}`) })}
+        {actionError && <p role="alert">{t('system.advancedUpdateFailed')}</p>}
+      </div>}
       <p>{t('system.advancedNativeHint')}</p>
-      <button type="button" className="system-primary-action" disabled={!client.canOpenDashboard()} onClick={() => {
+      {dashboardError && <p role="alert">{t('system.dashboardOpenFailed')}</p>}
+    </div>
+    <SystemSettingsActionBar>
+      <button type="button" className="text-button wizard-action" disabled={!client.canOpenDashboard()} onClick={() => {
         setDashboardError(false)
         try {
           client.openDashboard()
@@ -100,7 +105,6 @@ export function SystemAdvancedPanel({ client }: { client: AdvancedSettingsClient
           setDashboardError(true)
         }
       }}><span>{t('system.openAdvancedManagement')}</span><span aria-hidden="true">↗</span></button>
-      {dashboardError && <p role="alert">{t('system.dashboardOpenFailed')}</p>}
-    </div>
-  </>
+    </SystemSettingsActionBar>
+  </div>
 }

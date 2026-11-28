@@ -2926,7 +2926,8 @@ html.app-viewport-active #root {
   line-height: 1.7;
 }
 
-.wizard-content {
+.wizard-content,
+.system-settings-panel {
   min-width: 0;
   min-height: 0;
   padding: 0 8px 0 0;
@@ -2934,7 +2935,8 @@ html.app-viewport-active #root {
   overscroll-behavior: contain;
 }
 
-.wizard-panel {
+.wizard-panel,
+.system-settings-panel-inner {
   max-width: 900px;
   margin: 0 auto;
 }
@@ -7742,34 +7744,6 @@ html.app-viewport-active #root {
   overflow: hidden;
 }
 
-.system-settings-groups {
-  display: flex;
-  align-self: center;
-  flex: 0 0 auto;
-  gap: 4px;
-  margin-bottom: 8px;
-  padding: 4px;
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-}
-
-.system-settings-groups button {
-  min-width: 200px;
-  min-height: var(--touch);
-  padding: 10px 24px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 19px;
-}
-
-.system-settings-groups button[aria-selected='true'] {
-  background: var(--selected);
-  font-weight: 700;
-}
-
 .system-settings-layout {
   display: grid;
   flex: 1;
@@ -7791,6 +7765,20 @@ html.app-viewport-active #root {
   scrollbar-color: var(--muted) transparent;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
+}
+
+.system-settings-section {
+  flex: 0 0 auto;
+  padding: 14px 10px 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  user-select: none;
+}
+
+.system-settings-section:first-child {
+  padding-top: 0;
 }
 
 .system-settings-tabs button {
@@ -7816,6 +7804,12 @@ html.app-viewport-active #root {
   box-shadow: inset 3px 0 0 var(--drink-accent, var(--accent));
   color: var(--drink-accent, var(--accent));
   font-weight: 700;
+}
+
+.system-settings-tabs .system-category-standalone {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .system-settings-tabs button:focus-visible {
@@ -7854,12 +7848,8 @@ html.app-viewport-active #root {
   line-height: 1.35;
 }
 
-.system-settings-panel {
-  min-width: 0;
-  overflow: auto;
-  padding: 24px 28px;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 76%, transparent);
+.system-settings-panel-inner {
+  height: 100%;
 }
 
 .system-settings-panel h2 {
@@ -7906,11 +7896,29 @@ html.app-viewport-active #root {
   color: var(--muted);
 }
 
-.system-skin-panel {
+.system-action-panel {
   display: flex;
   height: 100%;
   min-height: 0;
   flex-direction: column;
+}
+
+.system-action-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 16px;
+  scrollbar-gutter: stable;
+}
+
+.system-settings-action-bar {
+  background: transparent;
+}
+
+.system-settings-action-bar .save-actions {
+  min-width: 0;
+  margin-left: auto;
 }
 
 .system-skin-scroll {
@@ -8095,6 +8103,12 @@ html.app-viewport-active #root {
   font-weight: 700;
 }
 
+.recipe-slider.system-brightness-slider {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .system-choice-field {
   min-width: 0;
   margin: 0 0 18px;
@@ -8271,7 +8285,6 @@ html.app-viewport-active #root {
   grid-template-columns: minmax(140px, 0.45fr) minmax(0, 1fr);
   gap: 20px;
   padding: 16px 0;
-  border-bottom: 1px solid var(--line);
 }
 
 .system-info-list dt {
@@ -8348,11 +8361,6 @@ html.app-viewport-active #root {
   outline-offset: 2px;
 }
 
-.system-feedback-form .system-primary-action,
-.system-native-advanced .system-primary-action {
-  margin-top: 4px;
-}
-
 .system-feedback-form + [role='status'] {
   margin-top: 18px;
   padding: 4px 12px;
@@ -8367,16 +8375,6 @@ html.app-viewport-active #root {
   font-weight: 700;
 }
 
-.system-advanced-panel {
-  flex: 1;
-  min-height: 0;
-  margin: 8px 32px 28px;
-}
-
-.system-native-advanced {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
 
 .sleep-page {
   display: flex;
@@ -8529,10 +8527,6 @@ html.app-viewport-active #root {
 }
 
 @media (max-height: 500px) {
-  .system-settings-groups button {
-    min-width: 180px;
-  }
-
   .system-settings-layout {
     grid-template-columns: 180px minmax(0, 1fr);
     gap: 16px;
@@ -8549,17 +8543,18 @@ html.app-viewport-active #root {
     font-size: 16px;
   }
 
-  .system-settings-panel {
-    padding: 16px 20px;
-  }
-
-  .system-advanced-panel {
-    margin: 0 20px 16px;
+  .system-settings-section {
+    padding: 8px 8px 4px;
   }
 
   .system-settings-panel h2 {
     margin-bottom: 8px;
     font-size: 20px;
+  }
+
+  .system-settings-action-bar {
+    flex-basis: 64px;
+    min-height: 0;
   }
 
   .system-device-card {

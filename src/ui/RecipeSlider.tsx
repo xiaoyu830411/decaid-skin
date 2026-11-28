@@ -13,6 +13,7 @@ interface RecipeSliderProps {
   formatValue?: (value: number) => string
   showLimitsUnit?: boolean
   presentation?: 'full' | 'slider-only'
+  className?: string
   inputRef?: RefObject<HTMLInputElement>
   invalid?: boolean
   errorId?: string
@@ -28,7 +29,7 @@ function readSliderValue(raw: string, current: number, min: number, max: number)
 
 export function RecipeSlider({
   id, label, value, min, max, step = 1, unit, disabled = false,
-  formatValue = String, showLimitsUnit = false, presentation = 'full', inputRef, invalid = false, errorId,
+  formatValue = String, showLimitsUnit = false, presentation = 'full', className = '', inputRef, invalid = false, errorId,
   decreaseLabel, increaseLabel, onChange,
 }: RecipeSliderProps) {
   const displayedValue = formatValue(value)
@@ -64,7 +65,7 @@ export function RecipeSlider({
     <span>{displayedMax}{showLimitsUnit ? ` ${unit}` : ''}</span>
   </div>
   return (
-    <div className={`recipe-slider${sliderOnly ? ' recipe-slider-only' : ''}`}>
+    <div className={`recipe-slider${sliderOnly ? ' recipe-slider-only' : ''}${className ? ` ${className}` : ''}`}>
       {!sliderOnly && <div><label htmlFor={id}>{label}</label>{output}</div>}
       {hasSteppers ? <div className="recipe-slider-stepper">
         <button type="button" className="slider-step-button" aria-label={decreaseLabel} disabled={disabled || value <= min} onClick={() => adjust(-1)}><MinusIcon /></button>
