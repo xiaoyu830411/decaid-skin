@@ -15,6 +15,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // 测试 fixture 使用 +08:00；固定测试时区，产品仍按设备本地时区显示。
+    env: { TZ: 'Asia/Shanghai' },
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
