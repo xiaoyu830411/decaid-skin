@@ -346,6 +346,14 @@ decaid 本地保存扩展保留既有小 JSON 行为，新增完整 Shot 文本�
 
 后续 REL 任务中，维护者已明确报告当前发布候选的功能构建通过真机 review，并明确授权仅为 `v1.0.0-beta.1` 创建 Git tag 和 GitHub Pre-release，上传版本化 ZIP 与 SHA-256 文件；这项授权取代 PUB 轮“不创建 tag 或 GitHub Release”的限制，但不授权改写历史。项目与 Skin 版本统一为 `1.0.0-beta.1`，三语 README 增加通用 AI 项目启动提示词，并把验证状态更新为维护者报告的一轮真机 review，不扩张为多机型或全场景覆盖。
 
+### 正式版 1.0.0 发布准备（REL，当前交付）
+
+维护者已针对 `a4989d1b5e400209fc6692eb19491c30d3648fae` 与 `artifacts/easy-mode-drink-card-ellipsis-v1-review.zip`（SHA-256 `3281cc1ac1471cdbe59391d5075702d487594ef9935bcb39ed2ac4fa3bc1249a`）明确 review 通过，并同意准备正式 `1.0.0`、在 push 前再次确认。本轮只把 `package.json`、锁文件根版本和 `public/manifest.json` 的项目自身版本统一为 `1.0.0`，更新三语 README 的真实验证状态并追加本记录；第三方依赖范围、既有 Beta 历史、tag、Pre-release 和附件均不改写。由于 manifest 与 ZIP 已变化，上述旧批准不直接覆盖正式包，正式发布仍须取得绑定新提交与新 ZIP 的真机 review 和明确 push 授权。
+
+规范与依赖预检确认全部 7 个既有未推送提交使用 GitHub noreply，跟踪文件中无 `.claude/`、`.idea/`、artifacts、dist、node_modules、`.DS_Store`、绝对本机路径、仓库外源码导入或明显秘密模式。本机实际为 Node `25.1.0`／npm `11.6.2`，与 CI 的 Node 22 不同，主工作树 `node_modules` 另有锁文件外残留，因此不作为独立依赖证明；不清理或改写主工作树依赖。另以仅含 Git 跟踪文件、无 `.git`／`.claude/`／既有 `node_modules` 的干净导出执行 `npm ci`，实际安装 288 个包、审计 289 个包、`found 0 vulnerabilities`，`npm ls --all` 无 extraneous，独立 766 项测试、类型检查和生产构建通过，15 个 dist 产品文件与当前构建逐字节一致。原始预检、安装、依赖树、测试、类型检查、构建及逐字节比较证据保存在 `artifacts/release-v1.0.0/`；Node 22 本轮未在本机执行，必须在 push 后由 GitHub Actions 实测通过才能发布正式 Release。
+
+正式版本地 `npm test` 与外层 `TZ=UTC npm test` 均为 `Test Files 34 passed (34)`、`Tests 766 passed (766)`，时长分别 75.76s／76.23s；独立 `npm run typecheck` 无错误；生产 `npm run build` 输出 `✓ 178 modules transformed.`、`✓ built in 5.64s`，仅保留既有 legacy target 与大 chunk 非阻塞警告。正式候选包为 `artifacts/easy-mode-stable-1.0.0.zip`，1021841 bytes，SHA-256 `d5ba815ecedc69388305daf05799aa56b1f7b020a5de8fc30fc736d361384501`，共 15 个文件；manifest id `easy-mode`、版本 `1.0.0`、根目录结构、资源、许可、路径安全、CRC、独立 `unzip -t` 和与 dist 的逐文件逐字节一致性均已通过，`.DS_Store` 未打入包内。本轮没有新增浏览器 fixture、Decaid `simulate=1`、真实手机扫码或 LAN 验证结论。取得正式包真机批准和最终 push 确认前，不 push、不创建 `v1.0.0` tag、不发布 Release；确认后须先复核远端，再 push main、等待 Node 22 CI 通过，随后才能创建正式 Release 并回读校验附件。
+
 ## 1. 统一基线
 
 1. 页面结构、交互流程、视觉风格与数据模型以 `docs/DESIGN.md`（v2.1 原型对齐版）为准；其上游原型规范（decaid-skin-prototype 仓库的 dev-spec.md）已完成历史对齐，不再作为开发依赖。

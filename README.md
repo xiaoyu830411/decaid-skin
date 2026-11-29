@@ -47,7 +47,7 @@ npm run preview      # 本地预览 dist/ 构建产物
 - 测试：vitest + jsdom + Testing Library；遵循 TDD 红-绿-重构，提交前必须全绿。
 - 构建：`npm run build`（类型检查 + Vite 生产构建，含 legacy 产物）。
 - CI：GitHub Actions（`.github/workflows/build.yml`）在 main 分支推送与 Pull Request 上执行 `npm ci`、`npm test`、`npm run build`，并把 `dist/` 打成 `easy-mode.zip` 构建产物。
-- 验证状态：自动化测试与浏览器隔离 HTTP/WebSocket fixture 验收均有执行；维护者已报告当前发布候选的功能构建通过一轮真机 review，但这不代表所有机型和场景均已覆盖。Decaid `simulate=1`、真实手机扫码与局域网下载未单独确认。
+- 验证状态：自动化测试与浏览器隔离 HTTP/WebSocket fixture 验收均有执行；维护者已报告当前功能集通过一轮真机 review，但这不代表所有机型和场景均已覆盖。Decaid `simulate=1`、真实手机扫码与局域网下载未单独确认；各发布安装包均需按其提交与 SHA-256 单独验收。
 
 ## 文档
 
