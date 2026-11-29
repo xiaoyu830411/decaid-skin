@@ -1961,6 +1961,24 @@ html.app-viewport-active #root {
   font-size: 18px;
 }
 
+.extraction-share-actions {
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.extraction-shell.is-finished .extraction-footer {
+  flex-basis: 108px;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  height: 108px;
+}
+
+.extraction-share-actions .history-report-trigger,
+.extraction-share-actions .wizard-action {
+  flex: 0 0 auto;
+  width: auto;
+  white-space: nowrap;
+}
+
 .exception-symbol {
   display: grid;
   width: 100px;
@@ -2414,6 +2432,11 @@ html.app-viewport-active #root {
 
   .extraction-complete .completion-title {
     font-size: 10px;
+    line-height: 1;
+  }
+
+  .extraction-shell.is-finished .extraction-complete {
+    gap: 0;
   }
 
   .extraction-complete > small {

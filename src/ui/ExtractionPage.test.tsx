@@ -4,6 +4,7 @@ import { I18nextProvider } from 'react-i18next'
 import { ExtractionPage } from './ExtractionPage'
 import { initI18n } from '../i18n'
 import type { MachineSnapshotStatus, MachineStateSnapshot, ScaleConnectionStatus, ScaleSnapshot, ShotStateEvent, WorkflowSnapshot } from '../decaid/client'
+import { parseShotRecord } from '../decaid/shots'
 
 const workflow: WorkflowSnapshot = {
   id: 'cfa51ac5-82ee-4b17-848a-5bab67d9c723',
@@ -56,6 +57,23 @@ function shotEvent(overrides: Partial<ShotStateEvent> = {}): ShotStateEvent {
   }
 }
 
+function persistedShot(id = 'shot-1') {
+  return parseShotRecord({
+    id,
+    timestamp: '2026-11-14T08:00:00.000Z',
+    stopReason: 'targetWeight',
+    annotations: { actualYield: 36 },
+    workflow: { id: workflow.id, name: workflow.name, profile: workflow.profile, context: {} },
+    measurements: [],
+  })!
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((resolvePromise) => { resolve = resolvePromise })
+  return { promise, resolve }
+}
+
 function fakeClient() {
   let onScale: ((snapshot: ScaleSnapshot) => void) | undefined
   let onScaleStatus: ((status: ScaleConnectionStatus) => void) | undefined
@@ -63,6 +81,11 @@ function fakeClient() {
   return {
     getWorkflow: vi.fn().mockResolvedValue(workflow),
     setMachineState: vi.fn().mockResolvedValue(undefined),
+    getShot: vi.fn(),
+    getSystemInfo: vi.fn().mockResolvedValue({ version: '1.0.0', buildNumber: '1', commitShort: 'test', branch: 'test', fullVersion: '1.0.0-test', localIp: '192.168.1.20' }),
+    getSkinServerStatus: vi.fn().mockResolvedValue({ serving: true, port: 8888 }),
+    setStore: vi.fn().mockResolvedValue(undefined),
+    openExternal: vi.fn(),
     subscribeShotState: vi.fn((listener: (event: ShotStateEvent) => void) => {
       onShotState = listener
       return vi.fn()
@@ -1353,5 +1376,109 @@ describe('萃取详情页', () => {
     expect(document.activeElement).toBe(trigger)
     fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
     expect(onReturn).toHaveBeenCalledTimes(1)
+  })
+
+  it('完成页分享按钮复用历史分享样式，而不是阶段报告样式', async () => {
+    const { client, update } = await renderPage()
+    act(() => client.emitShotState(shotEvent()))
+    update({ ...pouring, substate: 'pouringDone', pressure: 0, flow: 0 })
+
+    const share = screen.getByRole('button', { name: '分享萃取记录' })
+    const report = screen.getByRole('button', { name: '查看阶段报告' })
+    expect(share.classList.contains('wizard-action')).toBe(true)
+    expect(share.classList.contains('history-share-trigger')).toBe(true)
+    expect(share.classList.contains('history-report-trigger')).toBe(false)
+    expect(share.classList.contains('extraction-report-trigger')).toBe(false)
+    expect(share.querySelector('svg')).not.toBeNull()
+    expect(report.classList.contains('history-report-trigger')).toBe(true)
+  })
+
+  it('完成页分享读取真实 Shot 后复用分享面板，并在同一杯保留结果', async () => {
+    const { client, update } = await renderPage()
+    client.getShot.mockResolvedValue(persistedShot())
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    act(() => client.emitShotState(shotEvent()))
+    update({ ...pouring, substate: 'pouringDone', timestamp: '2026-11-14T08:00:10.000Z', pressure: 0, flow: 0 })
+
+    const complete = document.querySelector('.extraction-complete') as HTMLElement
+    const share = within(complete).getByRole('button', { name: '分享萃取记录' })
+    const report = within(complete).getByRole('button', { name: '查看阶段报告' })
+    expect(share.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    fireEvent.click(share)
+
+    expect(client.getShot).toHaveBeenCalledWith('shot-1')
+    const dialog = await screen.findByRole('dialog', { name: '分享萃取记录' })
+    expect(await within(dialog).findByRole('button', { name: /保存分享文件到本地/ })).toBeTruthy()
+    expect(client.setStore).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭分享' }))
+    expect(document.activeElement).toBe(share)
+
+    fireEvent.click(share)
+    expect(await screen.findByRole('button', { name: /保存分享文件到本地/ })).toBeTruthy()
+    expect(client.getShot).toHaveBeenCalledTimes(1)
+  })
+
+  it('完成页分享读取失败时不生成文件或二维码，并可重试', async () => {
+    const { client, update } = await renderPage()
+    client.getShot.mockRejectedValueOnce(new Error('not persisted')).mockResolvedValueOnce(persistedShot())
+    act(() => client.emitShotState(shotEvent()))
+    update({ ...pouring, substate: 'pouringDone', pressure: 0, flow: 0 })
+    fireEvent.click(screen.getByRole('button', { name: '分享萃取记录' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '分享萃取记录' })
+    expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', '读取分享失败，请检查网络后重试。')
+    expect(within(dialog).queryByRole('button', { name: /保存分享文件到本地/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /手机扫码下载/ })).toBeNull()
+    expect(client.setStore).not.toHaveBeenCalled()
+
+    const retry = within(dialog).getByRole('button', { name: '重试' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '关闭分享' }))
+    expect(await within(dialog).findByRole('button', { name: /保存分享文件到本地/ })).toBeTruthy()
+    expect(client.getShot).toHaveBeenCalledTimes(2)
+  })
+
+  it('完成页缺少 shotId 时明确提示且保持重试入口，不请求或伪造 Shot', async () => {
+    const { client, update } = await renderPage()
+    update({ ...pouring, substate: 'pouringDone', pressure: 0, flow: 0 })
+    fireEvent.click(screen.getByRole('button', { name: '分享萃取记录' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '分享萃取记录' })
+    expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', '本杯尚未生成可分享的萃取记录，请稍后重试。')
+    expect(within(dialog).getByRole('button', { name: '重试' })).toBeTruthy()
+    expect(client.getShot).not.toHaveBeenCalled()
+    expect(client.setStore).not.toHaveBeenCalled()
+  })
+
+  it('新一杯使完成页旧分享请求失效，晚到响应不得开放旧 Shot 分享', async () => {
+    const oldShot = deferred<ReturnType<typeof persistedShot>>()
+    const newShot = deferred<ReturnType<typeof persistedShot>>()
+    const { client, update } = await renderPage()
+    client.getShot.mockImplementation((id: string) => id === 'shot-1' ? oldShot.promise : newShot.promise)
+    act(() => client.emitShotState(shotEvent()))
+    update({ ...pouring, substate: 'pouringDone', pressure: 0, flow: 0 })
+    fireEvent.click(screen.getByRole('button', { name: '分享萃取记录' }))
+    expect(await screen.findByText('正在读取分享…')).toBeTruthy()
+
+    update({ ...pouring, substate: 'preparingForShot', timestamp: '2026-11-14T08:01:00.000Z' })
+    act(() => client.emitShotState(shotEvent({ shotId: 'shot-2', timestamp: '2026-11-14T08:01:00.000Z' })))
+    update({ ...pouring, substate: 'pouringDone', timestamp: '2026-11-14T08:01:10.000Z', pressure: 0, flow: 0 })
+    fireEvent.click(screen.getByRole('button', { name: '分享萃取记录' }))
+    const newDialog = await screen.findByRole('dialog', { name: '分享萃取记录' })
+    expect(client.getShot).toHaveBeenNthCalledWith(2, 'shot-2')
+
+    await act(async () => {
+      oldShot.resolve(persistedShot('shot-1'))
+      await oldShot.promise
+    })
+    expect(within(newDialog).getByText('正在读取分享…')).toBeTruthy()
+    expect(within(newDialog).queryByRole('button', { name: /保存分享文件到本地/ })).toBeNull()
+
+    await act(async () => {
+      newShot.resolve(persistedShot('shot-2'))
+      await newShot.promise
+    })
+    expect(await within(newDialog).findByRole('button', { name: /保存分享文件到本地/ })).toBeTruthy()
   })
 })

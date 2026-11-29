@@ -4,7 +4,8 @@ import { I18nextProvider } from 'react-i18next'
 import { App } from './App'
 import { initI18n } from './i18n'
 import { DeviceOperationError } from './decaid/client'
-import type { DeviceManagementSnapshot, DeviceManagementStatus, MachineStateSnapshot, ProfileData, ProfileMetadata, ProfileRecord, ScaleConnectionStatus, ScaleSnapshot, ShotDetail, ShotSummary } from './decaid/client'
+import type { DeviceManagementSnapshot, DeviceManagementStatus, MachineStateSnapshot, ProfileData, ProfileMetadata, ProfileRecord, ScaleConnectionStatus, ScaleSnapshot, ShotDetail, ShotStateEvent, ShotSummary } from './decaid/client'
+import { parseShotRecord } from './decaid/shots'
 import { DEFAULT_DRINK_STORE, type DrinkStore } from './drinks/model'
 import { parsePhoneEntrySession, parseShareSnapshot } from './drinks/shareSession'
 import { automaticDrinkTheme } from './ui/drinkTheme'
@@ -74,6 +75,7 @@ function fakeClient() {
   let onSnapshot: ((snapshot: MachineStateSnapshot) => void) | undefined
   let onScaleSnapshot: ((snapshot: ScaleSnapshot) => void) | undefined
   let onScaleStatus: ((status: ScaleConnectionStatus) => void) | undefined
+  let onShotState: ((event: ShotStateEvent) => void) | undefined
   let onDeviceManagement: ((snapshot: DeviceManagementSnapshot) => void) | undefined
   let onDeviceManagementStatus: ((status: DeviceManagementStatus) => void) | undefined
   let onboarding: unknown = null
@@ -174,7 +176,10 @@ function fakeClient() {
       onScaleStatus = status
       return vi.fn()
     }),
-    subscribeShotState: vi.fn().mockReturnValue(vi.fn()),
+    subscribeShotState: vi.fn((listener: (event: ShotStateEvent) => void) => {
+      onShotState = listener
+      return vi.fn()
+    }),
     subscribeMachineSnapshots: vi.fn((listener: (snapshot: MachineStateSnapshot) => void) => {
       onSnapshot = listener
       return vi.fn()
@@ -212,6 +217,9 @@ function fakeClient() {
     },
     emitSnapshot(snapshot: MachineStateSnapshot) {
       onSnapshot?.(snapshot)
+    },
+    emitShotState(event: ShotStateEvent) {
+      onShotState?.(event)
     },
     emitScaleSnapshot(snapshot: ScaleSnapshot) {
       onScaleSnapshot?.(snapshot)
@@ -6317,6 +6325,38 @@ describe('首启引导', () => {
     const dialog = await screen.findByRole('dialog', { name: '阶段报告' })
     expect(dialog.textContent).toContain('8.80')
     expect(dialog.textContent).toContain('5.80')
+  })
+
+  it('完成页通过 App 真实 client 按本杯 shotId 打开持久化 Shot 分享', async () => {
+    const client = fakeClient()
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    client.getShot.mockResolvedValue(parseShotRecord({
+      id: 'shot-live-1', timestamp: '2026-11-14T08:00:02.000Z', stopReason: 'targetWeight',
+      annotations: { actualYield: 36 },
+      workflow: { id: 'workflow-1', name: '浓缩', profile: appProfileFixture.profile, context: {} },
+      measurements: [],
+    }))
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    act(() => client.emitSnapshot({
+      state: 'espresso', substate: 'pouring', timestamp: '2026-11-14T08:00:02.000Z',
+      pressure: 8.8, flow: 2.4, profileFrame: 0,
+    }))
+    act(() => client.emitShotState({
+      event: 'state', timestamp: '2026-11-14T08:00:02.000Z', shotId: 'shot-live-1',
+      state: 'pouring', machineState: 'espresso', machineSubstate: 'pouring', profileFrame: 0,
+      scaleConnected: true, scaleLost: false, machineHasAutonomousSAW: false, decision: null,
+    }))
+    act(() => client.emitSnapshot({
+      state: 'espresso', substate: 'pouringDone', timestamp: '2026-11-14T08:00:06.000Z',
+      pressure: 0, flow: 0, profileFrame: 0,
+    }))
+
+    fireEvent.click(await screen.findByRole('button', { name: '分享萃取记录' }))
+    expect(client.getShot).toHaveBeenCalledWith('shot-live-1')
+    const dialog = await screen.findByRole('dialog', { name: '分享萃取记录' })
+    expect(await within(dialog).findByRole('button', { name: /保存分享文件到本地/ })).toBeTruthy()
+    expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'historyShare', expect.anything())
   })
 
   it('完成后手动返回来源页，后续完成帧不重复接管，新萃取仍可接管', async () => {

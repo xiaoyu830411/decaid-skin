@@ -18,6 +18,9 @@ export interface HistoryShareDialogProps {
   /** qrcode 库生成的可信 SVG 字符串，由父组件按本机分享 URL 生成。 */
   qrSvg: string | null
   triggerRef: RefObject<HTMLButtonElement | null>
+  /** 完成页需要先读取真实 Shot；历史详情的默认值为 ready。 */
+  sourceState?: 'ready' | 'loading' | 'error' | 'unavailable'
+  onRetrySource?: () => void
   onOpenLocal(): void
   onCreateQr(): void
   onClose(): void
@@ -25,9 +28,13 @@ export interface HistoryShareDialogProps {
 
 type Mode = 'choose' | 'local' | 'qr'
 
-export function HistoryShareDialog({ subjectName, busy, browserOpened, error, qrSvg, triggerRef, onOpenLocal, onCreateQr, onClose }: HistoryShareDialogProps) {
+export function HistoryShareDialog({ subjectName, busy, browserOpened, error, qrSvg, triggerRef, sourceState = 'ready', onRetrySource, onOpenLocal, onCreateQr, onClose }: HistoryShareDialogProps) {
   const { t } = useTranslation()
   const [mode, setMode] = useState<Mode>('choose')
+
+  const sourceError = sourceState === 'error'
+    ? t('historyShare.loadFailed')
+    : sourceState === 'unavailable' ? t('historyShare.shotUnavailable') : null
 
   const handleClose = () => {
     log.debug('history share dialog close requested', { mode })
@@ -61,8 +68,18 @@ export function HistoryShareDialog({ subjectName, busy, browserOpened, error, qr
         </header>
         <p id="history-share-description" className="confirm-description">{t('historyShare.description')}</p>
         <div className="share-drink-summary"><strong>{subjectName}</strong></div>
-        {error && <p className="library-save-error" role="alert">{error}</p>}
-        {mode === 'choose' && (
+        {sourceState === 'loading' && <p className="confirm-description" role="status">{t('historyShare.loading')}</p>}
+        {(sourceError || error) && <p className="library-save-error" role="alert">{sourceError ?? error}</p>}
+        {sourceState !== 'ready' && sourceState !== 'loading' && onRetrySource && (
+          <div className="share-options">
+            <button type="button" className="text-button share-option" onClick={() => {
+              // 重试按钮在 loading 时卸载，先把焦点留在弹窗内。
+              dialogRef.current?.querySelector<HTMLElement>('.wizard-close')?.focus()
+              onRetrySource?.()
+            }}>{t('historyShare.retry')}</button>
+          </div>
+        )}
+        {sourceState === 'ready' && mode === 'choose' && (
           <div className="share-options">
             <button type="button" className="text-button share-option" disabled={busy} onClick={() => switchMode('local')}>
               <DownloadIcon />
@@ -75,7 +92,7 @@ export function HistoryShareDialog({ subjectName, busy, browserOpened, error, qr
             </button>
           </div>
         )}
-        {mode === 'local' && (
+        {sourceState === 'ready' && mode === 'local' && (
           <>
             <div className="share-options">
               <p className="confirm-description">{t('historyShare.localBrowserHint')}</p>
@@ -88,7 +105,7 @@ export function HistoryShareDialog({ subjectName, busy, browserOpened, error, qr
             <BackButton className="back-button" label={t('common.back')} showLabel disabled={busy} onClick={() => switchMode('choose')} />
           </>
         )}
-        {mode === 'qr' && (
+        {sourceState === 'ready' && mode === 'qr' && (
           <>
             {busy && !qrSvg && <p className="confirm-description" role="status">{t('historyShare.creating')}</p>}
             {qrSvg && (

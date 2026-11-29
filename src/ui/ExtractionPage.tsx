@@ -9,6 +9,7 @@ import type {
   WritableMachineState,
   WorkflowSnapshot,
 } from '../decaid/client'
+import type { ShotDetail } from '../decaid/shots'
 import { calculateShotMetrics } from '../shots/metrics'
 import { formatShotDecimal as decimal, formatShotDuration as duration } from '../shots/format'
 import { createLogger } from '../logging/logger'
@@ -17,15 +18,17 @@ import { ShotHistoryReadout } from './ShotHistoryReadout'
 import { formatProfileStepName, ShotStageCards } from './ShotStageCards'
 import type { ShotStage } from '../shots/replay'
 import { DEFAULT_DRINK_THEME, drinkThemeStyle } from './drinkTheme'
-import { AlertCircleIcon, CheckCircleIcon, ChevronLeftIcon } from './icons'
+import { AlertCircleIcon, CheckCircleIcon, ChevronLeftIcon, ShareIcon } from './icons'
+import { HistoryShare, type HistoryShareClient } from './HistoryShare'
 import { StatusBar } from './StatusBar'
 import { MetricTile } from './MetricTile'
 import { StageReportDialog } from './StageReportDialog'
 import { BackButton } from './BackButton'
 import type { StageReportMeasurement } from '../shots/stageReport'
 
-export interface ExtractionClient {
+export interface ExtractionClient extends HistoryShareClient {
   getWorkflow(): Promise<WorkflowSnapshot>
+  getShot(id: string): Promise<ShotDetail>
   setMachineState(state: WritableMachineState): Promise<void>
   subscribeShotState(listener: (event: ShotStateEvent) => void): () => void
   subscribeScaleSnapshots(
@@ -106,6 +109,11 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
   const [selectedHistorySecond, setSelectedHistorySecond] = useState<number | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
   const reportTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [shareDetail, setShareDetail] = useState<ShotDetail | null>(null)
+  const [shareLoadState, setShareLoadState] = useState<'idle' | 'loading' | 'error' | 'unavailable'>('idle')
+  const shareTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const shareRequest = useRef(0)
 
   useEffect(() => {
     let alive = true
@@ -327,6 +335,49 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
     }
   }
 
+  const loadShare = async () => {
+    const shotId = shotTiming.shotId
+    if (shareDetail && shotId !== null && shareDetail.id === shotId) {
+      setShareLoadState('idle')
+      return
+    }
+    if (shareLoadState === 'loading') return
+    const request = ++shareRequest.current
+    if (!shotId) {
+      setShareDetail(null)
+      setShareLoadState('unavailable')
+      log.warn('extraction share unavailable without shot id')
+      return
+    }
+    setShareDetail(null)
+    setShareLoadState('loading')
+    log.info('extraction share shot loading', { shotId })
+    try {
+      const detail = await client.getShot(shotId)
+      if (request !== shareRequest.current) return
+      setShareDetail(detail)
+      setShareLoadState('idle')
+      log.info('extraction share shot loaded', { shotId, measurementCount: detail.measurements.length })
+    } catch (error) {
+      if (request !== shareRequest.current) return
+      setShareLoadState('error')
+      log.error('extraction share shot load failed', { shotId, error: String(error) })
+    }
+  }
+  const openShare = () => {
+    setShareOpen(true)
+    log.info('extraction share opened', { shotId: shotTiming.shotId })
+    void loadShare()
+  }
+
+  useEffect(() => {
+    shareRequest.current += 1
+    setShareOpen(false)
+    setShareDetail(null)
+    setShareLoadState('idle')
+    return () => { shareRequest.current += 1 }
+  }, [finished, shotTiming.shotId])
+
   if (snapshot.state === 'needsWater' || snapshot.state === 'error') {
     const needsWater = snapshot.state === 'needsWater'
     return (
@@ -480,21 +531,32 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
         {finished ? (
           <section className="extraction-complete" aria-live="polite">
             <span className="completion-title"><CheckCircleIcon />{completionReason}</span>
-            <button
-              ref={reportTriggerRef}
-              type="button"
-              className="text-button history-report-trigger extraction-report-trigger"
-              aria-haspopup="dialog"
-              disabled={!workflow}
-              onClick={() => {
-                setReportOpen(true)
-                log.info('extraction stage report opened', {
-                  shotId: shotTiming.shotId,
-                  stageCount: shotTiming.stages.length,
-                  measurementCount: reportMeasurements.length,
-                })
-              }}
-            >{t('history.viewStageReport')}</button>
+            <div className="save-actions extraction-share-actions">
+              <button
+                ref={shareTriggerRef}
+                type="button"
+                className="text-button wizard-action history-share-trigger"
+                aria-label={t('historyShare.dialogTitle')}
+                aria-haspopup="dialog"
+                title={t('historyShare.dialogTitle')}
+                onClick={openShare}
+              ><ShareIcon /><span>{t('historyShare.action')}</span></button>
+              <button
+                ref={reportTriggerRef}
+                type="button"
+                className="text-button history-report-trigger extraction-report-trigger"
+                aria-haspopup="dialog"
+                disabled={!workflow}
+                onClick={() => {
+                  setReportOpen(true)
+                  log.info('extraction stage report opened', {
+                    shotId: shotTiming.shotId,
+                    stageCount: shotTiming.stages.length,
+                    measurementCount: reportMeasurements.length,
+                  })
+                }}
+              >{t('history.viewStageReport')}</button>
+            </div>
             <small>{t('extraction.returnHint')}</small>
           </section>
         ) : (
@@ -512,6 +574,19 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
         onClose={() => {
           setReportOpen(false)
           log.info('extraction stage report closed', { shotId: shotTiming.shotId })
+        }}
+      />}
+      {finished && shareOpen && <HistoryShare
+        client={client}
+        detail={shareDetail}
+        pageBackground={themeColor}
+        subjectName={workflow?.name ?? sourceLabel ?? t('extraction.finished')}
+        triggerRef={shareTriggerRef}
+        sourceState={shareDetail ? 'ready' : shareLoadState === 'idle' ? 'loading' : shareLoadState}
+        onRetrySource={() => { void loadShare() }}
+        onClose={() => {
+          setShareOpen(false)
+          log.info('extraction share closed', { shotId: shotTiming.shotId })
         }}
       />}
     </main>

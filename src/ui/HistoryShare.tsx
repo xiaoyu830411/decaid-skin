@@ -21,23 +21,27 @@ export interface HistoryShareClient {
 
 interface HistoryShareProps {
   client: HistoryShareClient
-  detail: ShotDetail
+  /** 实时完成页先传 null 读取持久化 Shot；历史页仍直接传已有详情。 */
+  detail: ShotDetail | null
   currentDrink?: Drink | null
+  pageBackground?: string
   subjectName: string
   triggerRef: RefObject<HTMLButtonElement | null>
+  sourceState?: 'ready' | 'loading' | 'error' | 'unavailable'
+  onRetrySource?: () => void
   onClose(): void
 }
 
-export function HistoryShare({ client, detail, currentDrink = null, subjectName, triggerRef, onClose }: HistoryShareProps) {
+export function HistoryShare({ client, detail, currentDrink = null, pageBackground, subjectName, triggerRef, sourceState = detail ? 'ready' : 'loading', onRetrySource, onClose }: HistoryShareProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [browserOpened, setBrowserOpened] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [qrSvg, setQrSvg] = useState<string | null>(null)
-  const shot = useMemo(() => serializeShotShare(detail.source), [detail.source])
+  const shot = useMemo(() => detail?.source ? serializeShotShare(detail.source) : null, [detail])
 
   const openLocal = async () => {
-    if (busy) return
+    if (busy || !detail) return
     setBusy(true)
     setBrowserOpened(false)
     setError(null)
@@ -45,7 +49,7 @@ export function HistoryShare({ client, detail, currentDrink = null, subjectName,
     try {
       const session = await createHistoryShareSession(client, {
         target: 'local', shotId: detail.id, hasMeasurements: detail.measurements.length > 0,
-        pageBackground: currentDrink?.themeColor ?? DEFAULT_DRINK_THEME.themeColor,
+        pageBackground: currentDrink?.themeColor ?? pageBackground ?? DEFAULT_DRINK_THEME.themeColor,
       })
       client.openExternal(session.url)
       setBrowserOpened(true)
@@ -59,12 +63,12 @@ export function HistoryShare({ client, detail, currentDrink = null, subjectName,
   }
 
   const createQr = async () => {
-    if (!shot.ok) {
+    if (busy || !detail) return
+    if (!shot?.ok) {
       setError(t('historyShare.sourceUnavailable'))
       log.warn('history share QR rejected without complete native shot', { shotId: detail.id })
       return
     }
-    if (busy) return
     setBusy(true)
     setError(null)
     setQrSvg(null)
@@ -72,7 +76,7 @@ export function HistoryShare({ client, detail, currentDrink = null, subjectName,
     try {
       const session = await createHistoryShareSession(client, {
         target: 'phone', shotId: detail.id, hasMeasurements: detail.measurements.length > 0,
-        pageBackground: currentDrink?.themeColor ?? DEFAULT_DRINK_THEME.themeColor,
+        pageBackground: currentDrink?.themeColor ?? pageBackground ?? DEFAULT_DRINK_THEME.themeColor,
       })
       const svg = await QRCode.toString(session.url, { type: 'svg', margin: 1, width: 280 })
       setQrSvg(svg)
@@ -92,6 +96,8 @@ export function HistoryShare({ client, detail, currentDrink = null, subjectName,
     error={error}
     qrSvg={qrSvg}
     triggerRef={triggerRef}
+    sourceState={sourceState}
+    onRetrySource={onRetrySource}
     onOpenLocal={() => { void openLocal() }}
     onCreateQr={() => { void createQr() }}
     onClose={onClose}
