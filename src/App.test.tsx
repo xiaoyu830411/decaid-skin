@@ -305,6 +305,35 @@ describe('P04 整理全部饮品', () => {
     expect(screen.getByRole('button', { name: '完成' })).toBeTruthy()
   })
 
+  it('长名称与长描述只截断视觉显示，保留完整文本与无障碍名称', async () => {
+    const client = fakeClient()
+    const longName = '超'.repeat(40)
+    const longDescription = '描'.repeat(240)
+    const source = DEFAULT_DRINK_STORE.coverFlow[1]
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        DEFAULT_DRINK_STORE.coverFlow[0],
+        {
+          ...source,
+          translations: {
+            ...source.translations,
+            zh: { ...source.translations.zh, name: longName, description: longDescription },
+          },
+        },
+        DEFAULT_DRINK_STORE.coverFlow[2],
+      ],
+    })
+    await openOrganize(client)
+
+    const card = await screen.findByRole('article', { name: `${longName}，当前位置 2` })
+    const heading = within(card).getByRole('heading', { name: longName, level: 2 })
+    expect(heading.textContent).toBe(longName)
+    expect(within(card).getByText(longDescription)).toBeTruthy()
+    expect((client.readDrinks() as DrinkStore).coverFlow[1]?.translations.zh?.name).toBe(longName)
+    expect(heading.getAttribute('title')).toBe(longName)
+  })
+
   it('整理页可编辑非当前饮品，返回时留在整理页', async () => {
     const client = fakeClient()
     await openOrganize(client)

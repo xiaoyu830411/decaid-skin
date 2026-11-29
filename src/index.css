@@ -4148,15 +4148,21 @@ html.app-viewport-active #root {
 }
 
 .organize-card-copy h2 {
+  overflow: hidden;
   font-size: 28px;
   line-height: 1.1;
   letter-spacing: -.045em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .organize-card-copy p {
+  overflow: hidden;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .organize-card-actions {

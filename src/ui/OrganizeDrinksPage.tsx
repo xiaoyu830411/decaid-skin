@@ -246,7 +246,7 @@ export function OrganizeDrinksPage({ client, currentDrink, onBack, onNewDrink, o
                     </div>
                     <div className="organize-card-copy">
                       <span className="organize-position">{String(previewPosition(dragSession, drink.id, index) + 1).padStart(2, '0')}</span>
-                      <h2>{content.name}</h2>
+                      <h2 title={content.name}>{content.name}</h2>
                       <p>{content.description}</p>
                     </div>
                     <div className="organize-card-actions">
