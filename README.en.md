@@ -47,7 +47,7 @@ npm run preview      # preview the built dist/ locally
 - Tests: vitest + jsdom + Testing Library; strict TDD red-green-refactor, all green before any commit.
 - Build: `npm run build` (type check + Vite production build, including legacy output).
 - CI: GitHub Actions (`.github/workflows/build.yml`) runs `npm ci`, `npm test`, and `npm run build` on pushes to main and on pull requests, and packages `dist/` as an `easy-mode.zip` artifact.
-- Verification status: automated tests and isolated browser HTTP/WebSocket fixture checks have been run. The maintainer reports that the functional build used for this release candidate passed a real-device review; this was one review round, not coverage of every device or scenario. Decaid `simulate=1` sessions, real phone QR-code scans, and LAN downloads have not been separately confirmed.
+- Verification status: automated tests and isolated browser HTTP/WebSocket fixture checks have been run. The maintainer reports one real-device review round of the current feature set; this is not coverage of every device or scenario. Decaid `simulate=1` sessions, real phone QR-code scans, and LAN downloads have not been separately confirmed. Each release package requires separate approval bound to its commit and SHA-256.
 
 ## Documentation
 

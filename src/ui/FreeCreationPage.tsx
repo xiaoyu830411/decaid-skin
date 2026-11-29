@@ -7,7 +7,7 @@ import { calculateProfileId } from '../decaid/profileHash'
 import { parseDrinkStore, type Drink } from '../drinks/model'
 import { buildShareDownloadUrl, buildShareSnapshot } from '../drinks/shareSession'
 import { createLogger } from '../logging/logger'
-import { DEFAULT_PROFILE_FAVORITES, PROFILE_FAVORITES_KEY, PROFILE_FAVORITES_NAMESPACE, parseProfileFavorites, sortWithFavoritesFirst, toggleFavoriteId, type ProfileFavorites } from '../profiles/favorites'
+import { DEFAULT_PROFILE_FAVORITES, PROFILE_FAVORITES_KEY, PROFILE_FAVORITES_NAMESPACE, loadProfileFavorites, toggleFavoriteId, type ProfileFavorites } from '../profiles/favorites'
 import { buildProfileShareFileName, serializeProfileShare } from '../profiles/share'
 import { DEFAULT_DRINK_THEME } from './drinkTheme'
 import { CheckCircleIcon, AlertCircleIcon, HeartIcon, PlusIcon, ShareIcon, TrashIcon } from './icons'
@@ -16,7 +16,7 @@ import { SearchField } from './SearchField'
 import { ProfileDeleteDialog } from './ProfileDeleteDialog'
 import { ProfileSparkline } from './ProfileSparkline'
 import { coordinate, profileDuration } from './profileChart'
-import { displayProfileTitle } from './profileDisplay'
+import { displayProfileTitle, sortProfilesForDisplay } from './profileDisplay'
 import { filterProfilesBySearch } from './profileSearch'
 import { ProfileEditorDialog, ProfileReferenceUpdateError, type ProfileEditorMode, type ProfileRecommendations } from './ProfileEditorDialog'
 import { ShareDrinkDialog, type ShareQrState } from './ShareDrinkDialog'
@@ -265,23 +265,7 @@ export function FreeCreationPage({ client, currentDrink, onBack }: FreeCreationP
     setLoaded(false)
     setLoadError(false)
     log.debug('load free creation profiles', { attempt: loadNonce + 1 })
-    // 收藏读取失败不阻塞曲线库：按空收藏处理并记录。
-    const loadFavorites = async (): Promise<ProfileFavorites> => {
-      try {
-        const raw = await client.getStore<unknown>(PROFILE_FAVORITES_NAMESPACE, PROFILE_FAVORITES_KEY)
-        if (raw === null || raw === undefined) return DEFAULT_PROFILE_FAVORITES
-        const parsed = parseProfileFavorites(raw)
-        if (!parsed) {
-          log.warn('profile favorites rejected, using empty set', { attempt: loadNonce + 1 })
-          return DEFAULT_PROFILE_FAVORITES
-        }
-        return parsed
-      } catch (cause) {
-        log.error('load profile favorites failed, using empty set', { error: String(cause) })
-        return DEFAULT_PROFILE_FAVORITES
-      }
-    }
-    Promise.all([client.getProfiles(), loadFavorites()])
+    Promise.all([client.getProfiles(), loadProfileFavorites(client)])
       .then(([result, favoritesValue]) => {
         if (!alive) return
         setRecords(result)
@@ -305,14 +289,10 @@ export function FreeCreationPage({ client, currentDrink, onBack }: FreeCreationP
   }, [client, loadNonce])
 
   const favoritesSet = new Set(favorites.ids)
-  const visible = sortWithFavoritesFirst(
+  const visible = sortProfilesForDisplay(
     records.filter((record) => record.visibility === 'visible'),
     favoritesSet,
-    (a, b) => displayProfileTitle(a, i18n.language).trim().localeCompare(
-      displayProfileTitle(b, i18n.language).trim(),
-      i18n.language,
-      { sensitivity: 'base', numeric: true },
-    ),
+    i18n.language,
   )
   const hidden = records.filter((record) => record.visibility === 'hidden' && record.isDefault)
   const filtered = filterProfilesBySearch(visible, query, i18n.language, t)

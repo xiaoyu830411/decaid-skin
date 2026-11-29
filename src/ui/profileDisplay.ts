@@ -1,4 +1,5 @@
 import type { ProfileRecord } from '../decaid/client'
+import { sortWithFavoritesFirst } from '../profiles/favorites'
 
 interface OfficialProfileTitle {
   readonly original: string
@@ -73,4 +74,12 @@ export function displayProfileTitle(record: ProfileRecord, language: string): st
   const translated = OFFICIAL_PROFILE_TITLES[filename]
   if (!translated || translated.original !== record.profile.title) return record.profile.title
   return translated[language]
+}
+
+export function sortProfilesForDisplay(records: ProfileRecord[], favorites: ReadonlySet<string>, language: string): ProfileRecord[] {
+  return sortWithFavoritesFirst(records, favorites, (a, b) => displayProfileTitle(a, language).trim().localeCompare(
+    displayProfileTitle(b, language).trim(),
+    language,
+    { sensitivity: 'base', numeric: true },
+  ))
 }

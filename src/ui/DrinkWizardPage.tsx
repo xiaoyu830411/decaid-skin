@@ -7,12 +7,15 @@ import type { Basket, Drink, DrinkTranslation, DrinkTranslations } from '../drin
 import { DEFAULT_DRINK_STORE, DESCRIPTION_LANGUAGES, isValidDrinkProfileId, parseDrinkStore, parseShareableDrink, shareableDrinkFrom } from '../drinks/model'
 import { guessLanguage, type LanguageCode } from '../i18n/languageStore'
 import { appendDrink, removeDrink, replaceDrink } from '../drinks/operations'
+import { DEFAULT_PROFILE_FAVORITES, loadProfileFavorites, type ProfileFavorites } from '../profiles/favorites'
+import { displayProfileTitle, sortProfilesForDisplay } from './profileDisplay'
 import { drinkThemeStyle, automaticDrinkTheme, DEFAULT_DRINK_THEME } from './drinkTheme'
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckCircleIcon,
   CheckIcon,
+  HeartIcon,
   PhoneIcon,
   ShareIcon,
   TrashIcon,
@@ -20,7 +23,6 @@ import {
 } from './icons'
 import { createCustomDrinkIcon, CustomIconError } from './customDrinkIcon'
 import { ProfileSparkline } from './ProfileSparkline'
-import { profileDuration } from './profileChart'
 import { ConfirmRemoveDialog } from './ConfirmRemoveDialog'
 import { BackButton } from './BackButton'
 import { isTagListValid, parseTagInput } from './tagInput'
@@ -71,6 +73,7 @@ const icons = [
 ]
 const defaultIcon = icons[0]
 const defaultTheme = automaticDrinkTheme(defaultIcon.id)
+const recommendedColors = ['#F6E2C1', '#F2CDC4', '#E0BAA3', '#E4BEC7', '#E5E9DC', '#F2E3CD', '#EDD9D2', '#F8FADB'] as const
 
 const baskets: Basket[] = ['standard', 'filter3', 'custom', 'none']
 const descriptionLanguageShort: Record<LanguageCode, string> = { zh: '中', 'zh-Hant': '繁', en: 'EN' }
@@ -161,6 +164,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
   const [recipeNotes, setRecipeNotes] = useState(editingDrink?.recipeNotes ?? '')
   const [basketNote, setBasketNote] = useState(editingDrink?.basketNote ?? '')
   const [profiles, setProfiles] = useState<ProfileRecord[]>([])
+  const [favorites, setFavorites] = useState<ProfileFavorites>(DEFAULT_PROFILE_FAVORITES)
   const [profileId, setProfileId] = useState(editingDrink?.profileId ?? '')
   const [profileQuery, setProfileQuery] = useState('')
   const [profileLoadState, setProfileLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -212,18 +216,14 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     let alive = true
     setProfileLoadState('loading')
     log.debug('load drink wizard profiles')
-    client.getProfiles().then((records) => {
+    Promise.all([client.getProfiles(), loadProfileFavorites(client)]).then(([records, favoritesValue]) => {
       if (!alive) return
       const visible = records.filter((record) => record.visibility === 'visible'
         && (record.profile.beverage_type === 'espresso' || record.profile.beverage_type === 'pourover'))
       setProfiles(visible)
-      setProfileId((current) => {
-        const match = visible.find((record) => record.id === current)
-          ?? visible.find((record) => record.metadata?.filename === `${current}.json`)
-        return match?.id ?? visible[0]?.id ?? ''
-      })
+      setFavorites(favoritesValue)
       setProfileLoadState('ready')
-      log.info('drink wizard profiles loaded', { total: records.length, visible: visible.length })
+      log.info('drink wizard profiles loaded', { total: records.length, visible: visible.length, favorites: favoritesValue.ids.length })
     }).catch((cause: unknown) => {
       if (!alive) return
       setProfileLoadState('error')
@@ -232,10 +232,24 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     return () => { alive = false }
   }, [client, profileLoadNonce])
 
-  const filteredProfiles = useMemo(
-    () => filterProfilesBySearch(profiles, profileQuery, i18n.language, t),
-    [profiles, profileQuery, i18n.language, t],
+  const favoritesSet = useMemo(() => new Set(favorites.ids), [favorites])
+  const sortedProfiles = useMemo(
+    () => sortProfilesForDisplay(profiles, favoritesSet, i18n.language),
+    [profiles, favoritesSet, i18n.language],
   )
+  const filteredProfiles = useMemo(
+    () => filterProfilesBySearch(sortedProfiles, profileQuery, i18n.language, t),
+    [sortedProfiles, profileQuery, i18n.language, t],
+  )
+
+  useEffect(() => {
+    // 仅在曲线集合或排序依据变化时修正无效选择；搜索与导入待建曲线不触发自动改选。
+    setProfileId((current) => {
+      const match = sortedProfiles.find((record) => record.id === current)
+        ?? sortedProfiles.find((record) => record.metadata?.filename === `${current}.json`)
+      return match?.id ?? sortedProfiles[0]?.id ?? ''
+    })
+  }, [sortedProfiles])
 
   const busy = saving || copyPreparing || copySaved || shareBusy || importBusy || phoneBusy || importDialogBusy
 
@@ -1170,11 +1184,13 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     setMaxStep((value) => Math.max(value, target))
   }
 
+  const selectedColor = parseDrinkColor(colorDraft)
+
   return (
     <main
       className="wizard-shell drink-wizard"
       aria-label={t(editingDrink ? 'nav.editDrink' : 'nav.newDrink')}
-      style={currentDrink ? { ...drinkThemeStyle(currentDrink), backgroundColor: currentDrink.themeColor } : undefined}
+      style={{ ...drinkThemeStyle(theme), backgroundColor: theme.themeColor }}
     >
       <header className="page-header">
         <BackButton className="wizard-close" label={editingDrink ? t('common.backHome') : t('extraction.returnTo', { page: t('nav.organize') })} disabled={busy} onClick={onBack} />
@@ -1313,6 +1329,25 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
             </fieldset>
             <fieldset className="color-field">
               <legend>{t('wizard.backgroundColor')}</legend>
+              <div className="recommended-colors" role="group" aria-label={t('wizard.recommendedColors')}>
+                <span className="recommended-colors-label">{t('wizard.recommendedColors')}</span>
+                <div className="recommended-colors-scroll">
+                  <div className="recommended-color-grid">
+                    {recommendedColors.map((color) => (
+                      <button
+                        type="button"
+                        key={color}
+                        className="recommended-color"
+                        aria-label={t('wizard.recommendedColor', { color })}
+                        aria-pressed={selectedColor === color}
+                        onClick={() => changeColor(color, true)}
+                      >
+                        <span aria-hidden="true" style={{ backgroundColor: color }} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
               <div className="color-field-controls">
                 <label className="color-wheel">
                   <span className="visually-hidden">{t('wizard.colorWheel')}</span>
@@ -1400,12 +1435,15 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
                     }}
                   >
                     <span className="wizard-profile-info">
-                      <strong>{record.profile.title}</strong>
+                      <strong>{displayProfileTitle(record, i18n.language)}</strong>
                       <span>{t(`wizard.beverage.${record.profile.beverage_type}`)}</span>
-                      <small>{profileDuration(record.profile)} s</small>
+                      <small className="wizard-profile-description">{record.profile.notes.trim() || t('wizard.profileNoDescription')}</small>
                     </span>
                     <ProfileSparkline profile={record.profile} color="currentColor" />
-                    {!importedProfile && profileId === record.id && <CheckCircleIcon />}
+                    <span className="wizard-profile-state">
+                      {favoritesSet.has(record.id) && <span className="wizard-profile-favorite" role="img" aria-label={t('wizard.profileFavorite')}><HeartIcon filled /></span>}
+                      {!importedProfile && profileId === record.id && <CheckCircleIcon />}
+                    </span>
                   </button>
                 ))}
               </div>

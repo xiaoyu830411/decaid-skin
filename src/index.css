@@ -2949,7 +2949,8 @@ html.app-viewport-active #root {
   line-height: 1.7;
 }
 
-.wizard-content {
+.wizard-content,
+.system-settings-panel {
   min-width: 0;
   min-height: 0;
   padding: 0 8px 0 0;
@@ -2957,7 +2958,8 @@ html.app-viewport-active #root {
   overscroll-behavior: contain;
 }
 
-.wizard-panel {
+.wizard-panel,
+.system-settings-panel-inner {
   max-width: 900px;
   margin: 0 auto;
 }
@@ -3407,6 +3409,68 @@ html.app-viewport-active #root {
   font-weight: 650;
 }
 
+.recommended-colors {
+  margin-bottom: 12px;
+}
+
+.recommended-colors-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.recommended-colors-scroll {
+  max-width: 100%;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.recommended-color-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 44px);
+  gap: 8px;
+  width: max-content;
+}
+
+.recommended-color {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.recommended-color > span {
+  display: block;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(81, 76, 69, .25);
+  border-radius: 50%;
+}
+
+.recommended-color[aria-pressed='true'] > span {
+  box-shadow: 0 0 0 2px var(--page-bg), 0 0 0 4px var(--drink-accent);
+}
+
+.recommended-color:focus-visible {
+  outline: 2px solid var(--drink-accent);
+  outline-offset: 1px;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -3705,10 +3769,10 @@ html.app-viewport-active #root {
 }
 
 .wizard-profile-info strong {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
 }
 
 .wizard-profile-info span,
@@ -3716,11 +3780,39 @@ html.app-viewport-active #root {
   margin-top: 5px;
   color: var(--muted);
   font-size: 10px;
+  line-height: 1.5;
 }
 
-.wizard-profile > svg:last-child:not(.profile-sparkline) {
+.wizard-profile-info .wizard-profile-description {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.wizard-profile-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 20px;
+  min-height: 20px;
+}
+
+.wizard-profile-state svg {
   width: 20px;
   height: 20px;
+  flex: 0 0 20px;
+}
+
+.wizard-profile-favorite {
+  color: var(--drink-accent, #736551);
+}
+
+.wizard-profile-state > svg {
   color: #4b755c;
 }
 
@@ -4079,15 +4171,21 @@ html.app-viewport-active #root {
 }
 
 .organize-card-copy h2 {
+  overflow: hidden;
   font-size: 28px;
   line-height: 1.1;
   letter-spacing: -.045em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .organize-card-copy p {
+  overflow: hidden;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .organize-card-actions {
@@ -7782,34 +7880,6 @@ html.app-viewport-active #root {
   overflow: hidden;
 }
 
-.system-settings-groups {
-  display: flex;
-  align-self: center;
-  flex: 0 0 auto;
-  gap: 4px;
-  margin-bottom: 8px;
-  padding: 4px;
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
-}
-
-.system-settings-groups button {
-  min-width: 200px;
-  min-height: var(--touch);
-  padding: 10px 24px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 19px;
-}
-
-.system-settings-groups button[aria-selected='true'] {
-  background: var(--selected);
-  font-weight: 700;
-}
-
 .system-settings-layout {
   display: grid;
   flex: 1;
@@ -7831,6 +7901,20 @@ html.app-viewport-active #root {
   scrollbar-color: var(--muted) transparent;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
+}
+
+.system-settings-section {
+  flex: 0 0 auto;
+  padding: 14px 10px 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  user-select: none;
+}
+
+.system-settings-section:first-child {
+  padding-top: 0;
 }
 
 .system-settings-tabs button {
@@ -7856,6 +7940,12 @@ html.app-viewport-active #root {
   box-shadow: inset 3px 0 0 var(--drink-accent, var(--accent));
   color: var(--drink-accent, var(--accent));
   font-weight: 700;
+}
+
+.system-settings-tabs .system-category-standalone {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .system-settings-tabs button:focus-visible {
@@ -7894,12 +7984,8 @@ html.app-viewport-active #root {
   line-height: 1.35;
 }
 
-.system-settings-panel {
-  min-width: 0;
-  overflow: auto;
-  padding: 24px 28px;
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 76%, transparent);
+.system-settings-panel-inner {
+  height: 100%;
 }
 
 .system-settings-panel h2 {
@@ -7946,11 +8032,29 @@ html.app-viewport-active #root {
   color: var(--muted);
 }
 
-.system-skin-panel {
+.system-action-panel {
   display: flex;
   height: 100%;
   min-height: 0;
   flex-direction: column;
+}
+
+.system-action-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 16px;
+  scrollbar-gutter: stable;
+}
+
+.system-settings-action-bar {
+  background: transparent;
+}
+
+.system-settings-action-bar .save-actions {
+  min-width: 0;
+  margin-left: auto;
 }
 
 .system-skin-scroll {
@@ -8135,6 +8239,12 @@ html.app-viewport-active #root {
   font-weight: 700;
 }
 
+.recipe-slider.system-brightness-slider {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .system-choice-field {
   min-width: 0;
   margin: 0 0 18px;
@@ -8311,7 +8421,6 @@ html.app-viewport-active #root {
   grid-template-columns: minmax(140px, 0.45fr) minmax(0, 1fr);
   gap: 20px;
   padding: 16px 0;
-  border-bottom: 1px solid var(--line);
 }
 
 .system-info-list dt {
@@ -8388,11 +8497,6 @@ html.app-viewport-active #root {
   outline-offset: 2px;
 }
 
-.system-feedback-form .system-primary-action,
-.system-native-advanced .system-primary-action {
-  margin-top: 4px;
-}
-
 .system-feedback-form + [role='status'] {
   margin-top: 18px;
   padding: 4px 12px;
@@ -8407,16 +8511,6 @@ html.app-viewport-active #root {
   font-weight: 700;
 }
 
-.system-advanced-panel {
-  flex: 1;
-  min-height: 0;
-  margin: 8px 32px 28px;
-}
-
-.system-native-advanced {
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
 
 .sleep-page {
   display: flex;
@@ -8569,10 +8663,6 @@ html.app-viewport-active #root {
 }
 
 @media (max-height: 500px) {
-  .system-settings-groups button {
-    min-width: 180px;
-  }
-
   .system-settings-layout {
     grid-template-columns: 180px minmax(0, 1fr);
     gap: 16px;
@@ -8589,17 +8679,18 @@ html.app-viewport-active #root {
     font-size: 16px;
   }
 
-  .system-settings-panel {
-    padding: 16px 20px;
-  }
-
-  .system-advanced-panel {
-    margin: 0 20px 16px;
+  .system-settings-section {
+    padding: 8px 8px 4px;
   }
 
   .system-settings-panel h2 {
     margin-bottom: 8px;
     font-size: 20px;
+  }
+
+  .system-settings-action-bar {
+    flex-basis: 64px;
+    min-height: 0;
   }
 
   .system-device-card {

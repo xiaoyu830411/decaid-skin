@@ -5,7 +5,7 @@ const log = createLogger('info')
 export const PROFILE_FAVORITES_NAMESPACE = 'easy-mode'
 export const PROFILE_FAVORITES_KEY = 'profileFavorites'
 
-/** 曲线收藏：只是自由创作列表的排序键，存 skin 侧 KV，不动宿主数据。 */
+/** 曲线收藏：只是自由创作与饮品向导列表的排序键，存 skin 侧 KV，不动宿主数据。 */
 export interface ProfileFavorites {
   schemaVersion: 1
   ids: string[]
@@ -28,6 +28,31 @@ export function parseProfileFavorites(value: unknown): ProfileFavorites | null {
     if (!ids.includes(id)) ids.push(id)
   }
   return { schemaVersion: 1, ids }
+}
+
+interface ProfileFavoritesReader {
+  getStore<T>(namespace: string, key: string): Promise<T | null>
+}
+
+/** 收藏读取失败不阻塞曲线选择：记录上下文并按空收藏降级。 */
+export async function loadProfileFavorites(client: ProfileFavoritesReader): Promise<ProfileFavorites> {
+  try {
+    const raw = await client.getStore<unknown>(PROFILE_FAVORITES_NAMESPACE, PROFILE_FAVORITES_KEY)
+    if (raw === null || raw === undefined) return DEFAULT_PROFILE_FAVORITES
+    const parsed = parseProfileFavorites(raw)
+    if (!parsed) {
+      log.warn('profile favorites rejected, using empty set', { namespace: PROFILE_FAVORITES_NAMESPACE, key: PROFILE_FAVORITES_KEY })
+      return DEFAULT_PROFILE_FAVORITES
+    }
+    return parsed
+  } catch (cause) {
+    log.error('load profile favorites failed, using empty set', {
+      namespace: PROFILE_FAVORITES_NAMESPACE,
+      key: PROFILE_FAVORITES_KEY,
+      error: String(cause),
+    })
+    return DEFAULT_PROFILE_FAVORITES
+  }
 }
 
 export function toggleFavoriteId(ids: string[], id: string): string[] {

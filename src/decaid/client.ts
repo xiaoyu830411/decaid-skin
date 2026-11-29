@@ -555,7 +555,12 @@ export interface DeviceConnectResult {
 }
 
 export class DeviceOperationError extends Error {
-  constructor(message: string, readonly status: number, readonly outcome?: DeviceConnectResult['outcome']) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly outcome?: DeviceConnectResult['outcome'],
+    readonly hostMessage?: string,
+  ) {
     super(message)
     this.name = 'DeviceOperationError'
   }
@@ -1606,24 +1611,29 @@ export class DecaidClient {
     return this.connectDevice(deviceId)
   }
 
-  async connectDevice(deviceId: string): Promise<DeviceConnectResult> {
+  async connectDevice(deviceId: string, connectionRole?: 'primary' | 'auxiliary'): Promise<DeviceConnectResult> {
     if (!isValidDeviceId(deviceId)) {
       this.log.warn('refuse invalid device connect id')
       throw new Error('invalid deviceId')
     }
     const path = '/api/v1/devices/connect'
-    this.log.info('PUT device connect', { deviceId })
+    this.log.info('PUT device connect', { deviceId, connectionRole: connectionRole ?? null })
     const response = await this.fetchImpl(buildUrl(this.base, path), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId }),
+      body: JSON.stringify({ deviceId, ...(connectionRole === undefined ? {} : { connectionRole }) }),
     })
     const body: unknown = await response.json()
     const result = parseDeviceConnectResult(body, deviceId)
     if (!response.ok) {
       const hostError = isRecord(body) && typeof body.error === 'string' ? body.error : result?.connectionError?.message ?? null
-      this.log.warn('device connect failed', { deviceId, status: response.status, outcome: result?.outcome ?? null, hostError })
-      throw new DeviceOperationError(`device connect failed: HTTP ${response.status}${hostError ? `: ${hostError}` : ''}`, response.status, result?.outcome)
+      this.log.warn('device connect failed', { deviceId, connectionRole: connectionRole ?? null, status: response.status, outcome: result?.outcome ?? null, hostError })
+      throw new DeviceOperationError(
+        `device connect failed: HTTP ${response.status}${hostError ? `: ${hostError}` : ''}`,
+        response.status,
+        result?.outcome,
+        hostError ?? undefined,
+      )
     }
     if (!result) {
       this.log.warn('invalid device connect response', { deviceId, status: response.status })
@@ -1631,7 +1641,12 @@ export class DecaidClient {
     }
     if (result.outcome !== 'connected' && result.outcome !== 'alreadyConnected') {
       this.log.warn('device connect failed', { deviceId, status: response.status, outcome: result.outcome, connectionError: result.connectionError })
-      throw new DeviceOperationError(`device connect failed: HTTP ${response.status}`, response.status, result.outcome)
+      throw new DeviceOperationError(
+        `device connect failed: HTTP ${response.status}`,
+        response.status,
+        result.outcome,
+        result.connectionError?.message,
+      )
     }
     this.log.info('device connect succeeded', { deviceId, outcome: result.outcome, state: result.state })
     return result
