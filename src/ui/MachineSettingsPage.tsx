@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HotWaterWorkflowSettings, MachineSnapshotStatus, MachineWaterLevels, RinseWorkflowSettings, SteamWorkflowSettings, WorkflowUtilities } from '../decaid/client'
 import { createLogger } from '../logging/logger'
@@ -28,7 +28,7 @@ function displayNumber(value: number): string {
   return String(Number(value.toFixed(1)))
 }
 
-function UtilityDialog({ type, titleId, title, saving, saveError, triggerRef, onClose, onSave, children }: {
+function UtilityDialog({ type, titleId, title, saving, saveError, triggerRef, onClose, onSave, children, saveHint }: {
   type: UtilityType
   titleId: string
   title: string
@@ -38,18 +38,19 @@ function UtilityDialog({ type, titleId, title, saving, saveError, triggerRef, on
   onClose: () => void
   onSave: () => void
   children: ReactNode
+  saveHint?: string
 }) {
   const { t } = useTranslation()
   const dialogRef = useModalFocus<HTMLElement>({ triggerRef, onClose, closeDisabled: saving })
   return <div className="library-backdrop utility-backdrop" onMouseDown={(event) => {
     if (!saving && event.target === event.currentTarget) onClose()
   }}>
-    <section ref={dialogRef} className="library-dialog utility-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={`${titleId}-description`}>
+    <section ref={dialogRef} className={`library-dialog utility-dialog utility-dialog-${type}`} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={`${titleId}-description`}>
       <header className="library-header">
         <div><h2 id={titleId}>{title}</h2></div>
         <button type="button" className="text-button wizard-close" aria-label={t('utility.close')} disabled={saving} onClick={onClose}><CloseIcon /></button>
       </header>
-      <p id={`${titleId}-description`} className="library-hint utility-save-hint">{t('utility.saveHint')}</p>
+      <p id={`${titleId}-description`} className="library-hint utility-save-hint">{saveHint ?? t('utility.saveHint')}</p>
       <div className="utility-modal-body">
         <UtilityPattern type={type} />
         <div className={`utility-fields utility-fields-${type}`}>{children}</div>
@@ -63,8 +64,17 @@ function UtilityDialog({ type, titleId, title, saving, saveError, triggerRef, on
   </div>
 }
 
+function OperationCardFooter({ metrics, action, alert = false }: { metrics: string[]; action: ReactNode; alert?: boolean }) {
+  return <div className="operation-card-footer">
+    <small className="operation-card-metrics" role={alert ? 'alert' : undefined}>
+      {metrics.map((metric) => <span className="operation-card-metric" key={metric}>{metric}</span>)}
+    </small>
+    {action}
+  </div>
+}
+
 export function MachineSettingsPage({ client, connection, onBack }: MachineSettingsPageProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [settings, setSettings] = useState<WorkflowUtilities | null>(null)
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [loadNonce, setLoadNonce] = useState(0)
@@ -80,6 +90,7 @@ export function MachineSettingsPage({ client, connection, onBack }: MachineSetti
   const savingRef = useRef(false)
   const [saveError, setSaveError] = useState(false)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const gridRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -111,26 +122,49 @@ export function MachineSettingsPage({ client, connection, onBack }: MachineSetti
     return () => { alive = false }
   }, [client, waterLoadNonce])
 
-  const cards: Array<{ id: UtilityType; name: string; subtitle: string; summary: string }> = settings ? [
+  const cards: Array<{ id: UtilityType; name: string; subtitle: string; metrics: string[] }> = settings ? [
     {
       id: 'hotWater',
       name: t('utility.hotWater'),
       subtitle: t('utility.hotWaterSubtitle'),
-      summary: `${settings.hotWaterData.targetTemperature}°C · ${settings.hotWaterData.volume} ml`,
+      metrics: [
+        `${t('utility.temperature')} ${settings.hotWaterData.targetTemperature}°C`,
+        `${t('utility.volume')} ${settings.hotWaterData.volume} ml`,
+      ],
     },
     {
       id: 'steam',
       name: t('utility.steam'),
       subtitle: t('utility.steamSubtitle'),
-      summary: `${settings.steamSettings.targetTemperature === 0 ? t('utility.disabled') : `${settings.steamSettings.targetTemperature}°C`} · ${settings.steamSettings.duration} ${t('utility.seconds')} · ${displayNumber(settings.steamSettings.flow)} ml/s`,
+      metrics: [
+        `${t('utility.steamTemperature')} ${settings.steamSettings.targetTemperature === 0 ? t('utility.disabled') : `${settings.steamSettings.targetTemperature}°C`}`,
+        `${t('utility.steamDuration')} ${settings.steamSettings.duration} ${t('utility.seconds')}`,
+        `${t('utility.steamFlow')} ${displayNumber(settings.steamSettings.flow)} ml/s`,
+      ],
     },
     {
       id: 'flush',
       name: t('utility.flush'),
       subtitle: t('utility.flushSubtitle'),
-      summary: `${settings.rinseData.duration} ${t('utility.seconds')} · ${displayNumber(settings.rinseData.flow)} ml/s`,
+      metrics: [
+        `${t('utility.flushDuration')} ${settings.rinseData.duration} ${t('utility.seconds')}`,
+        `${t('utility.flushFlow')} ${displayNumber(settings.rinseData.flow)} ml/s`,
+      ],
     },
   ] : []
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current
+    if (!grid) return
+    const alignCardFooters = () => {
+      grid.style.removeProperty('--utility-footer-height')
+      const naturalFooterHeight = Math.ceil(Math.max(0, ...Array.from(grid.querySelectorAll<HTMLElement>('.operation-card-footer'), (footer) => footer.getBoundingClientRect().height)))
+      if (naturalFooterHeight > 0) grid.style.setProperty('--utility-footer-height', `${naturalFooterHeight}px`)
+    }
+    alignCardFooters()
+    window.addEventListener('resize', alignCardFooters)
+    return () => window.removeEventListener('resize', alignCardFooters)
+  }, [i18n.language, loadState, settings, waterLevels, waterLoadState])
 
   const saveSettings = (next: WorkflowUtilities, close: () => void, type: UtilityType) => {
     if (savingRef.current) return
@@ -187,7 +221,7 @@ export function MachineSettingsPage({ client, connection, onBack }: MachineSetti
       <div className="settings-content">
         {loadState === 'loading' && <p role="status">{t('common.loading')}</p>}
         {loadState === 'error' && <div role="alert"><p>{t('utility.loadFailed')}</p><button type="button" className="text-button" onClick={() => setLoadNonce((value) => value + 1)}>{t('utility.retry')}</button></div>}
-        {(loadState === 'ready' || waterLoadState === 'ready') && <div className="operation-grid">
+        {(loadState === 'ready' || waterLoadState === 'ready') && <div ref={gridRef} className="operation-grid">
           {loadState === 'ready' && cards.map((card) => <button key={card.id} type="button" className="operation-card" aria-label={t('utility.configure', { name: card.name })} onClick={(event) => {
             triggerRef.current = event.currentTarget
             if (card.id === 'hotWater') { setSaveError(false); setHotWaterDraft({ ...settings!.hotWaterData }) }
@@ -200,12 +234,12 @@ export function MachineSettingsPage({ client, connection, onBack }: MachineSetti
           }}>
             <UtilityPattern type={card.id} />
             <div className="operation-card-copy"><strong>{card.name}</strong><span>{card.subtitle}</span></div>
-            <div className="operation-card-footer"><small>{card.summary}</small><span>{t('utility.settings')}</span></div>
+            <OperationCardFooter metrics={card.metrics} action={<span className="operation-card-settings">{t('utility.settings')}</span>} />
           </button>)}
           {waterLoadState === 'error' && <div className="operation-card water-level-card">
             <UtilityPattern type="water" />
             <div className="operation-card-copy"><strong>{t('waterLevel.title')}</strong><span>{t('waterLevel.subtitle')}</span></div>
-            <div className="operation-card-footer"><small role="alert">{t('waterLevel.loadFailed')}</small><button type="button" className="text-button water-level-retry" onClick={() => setWaterLoadNonce((value) => value + 1)}>{t('waterLevel.retry')}</button></div>
+            <OperationCardFooter alert metrics={[t('waterLevel.loadFailed')]} action={<button type="button" className="text-button water-level-retry operation-card-settings" onClick={() => setWaterLoadNonce((value) => value + 1)}>{t('waterLevel.retry')}</button>} />
           </div>}
           {(waterLoadState === 'loading' || (waterLoadState === 'ready' && waterLevels)) && <button type="button" className="operation-card water-level-card" aria-label={t('utility.configure', { name: t('waterLevel.title') })} disabled={waterLoadState !== 'ready' || !waterLevels} onClick={(event) => {
             if (!waterLevels) return
@@ -215,11 +249,14 @@ export function MachineSettingsPage({ client, connection, onBack }: MachineSetti
           }}>
             <UtilityPattern type="water" />
             <div className="operation-card-copy"><strong>{t('waterLevel.title')}</strong><span>{t('waterLevel.subtitle')}</span></div>
-            <div className="operation-card-footer"><small>{waterLoadState === 'loading' || !waterLevels ? `${t('common.loading')} -- mm` : `${displayNumber(waterLevels.currentLevel)} mm · ${t('waterLevel.threshold')} ${displayNumber(waterLevels.refillLevel)} mm`}</small><span>{t('utility.settings')}</span></div>
+            <OperationCardFooter metrics={waterLoadState === 'loading' || !waterLevels ? [`${t('common.loading')} -- mm`] : [
+              `${t('waterLevel.current')} ${displayNumber(waterLevels.currentLevel)} mm`,
+              `${t('waterLevel.threshold')} ${displayNumber(waterLevels.refillLevel)} mm`,
+            ]} action={<span className="operation-card-settings">{t('utility.settings')}</span>} />
           </button>}
         </div>}
       </div>
-      {waterLevels && waterDraft !== null && <UtilityDialog type="water" titleId="water-level-settings-title" title={t('utility.configure', { name: t('waterLevel.title') })} saving={saving} saveError={saveError} triggerRef={triggerRef} onClose={() => setWaterDraft(null)} onSave={saveWaterLevel}>
+      {waterLevels && waterDraft !== null && <UtilityDialog type="water" titleId="water-level-settings-title" title={t('utility.configure', { name: t('waterLevel.title') })} saving={saving} saveError={saveError} triggerRef={triggerRef} onClose={() => setWaterDraft(null)} onSave={saveWaterLevel} saveHint={`${t('utility.saveHint')} ${t('waterLevel.thresholdHint')} ${t('waterLevel.reportingHint')}`}>
         <div className="water-level-current"><span>{t('waterLevel.current')}</span><strong>{displayNumber(waterLevels.currentLevel)} mm</strong></div>
         <RecipeSlider formatValue={displayNumber} showLimitsUnit id="water-refill-level" label={t('waterLevel.threshold')} unit="mm" min={0} max={30} step={1} value={waterDraft} disabled={saving} onChange={setWaterDraft} />
       </UtilityDialog>}

@@ -77,6 +77,8 @@ const zh = {
   },
   waterLevel: {
     title: '水箱水位', subtitle: '查看水位并设置缺水提醒', threshold: '缺水阈值', current: '当前水位', loadFailed: '水箱水位读取失败，请重试。', retry: '重新读取水位',
+    thresholdHint: '数值越大，越早提醒加水；0 mm 表示水位降至 0 mm 时才提醒，不是关闭提醒。',
+    reportingHint: '保存后，需等待咖啡机下次上报才会更新。期间当前值可能仍显示旧值，请稍后重新查看。',
   },
   home: {
     coverFlow: '饮品封面流',
@@ -520,6 +522,8 @@ const zhHant = {
   },
   waterLevel: {
     title: '水箱水位', subtitle: '查看水位並設定缺水提醒', threshold: '缺水閾值', current: '目前水位', loadFailed: '水箱水位讀取失敗，請重試。', retry: '重新讀取水位',
+    thresholdHint: '數值越大，越早提醒加水；0 mm 表示水位降至 0 mm 時才提醒，不是關閉提醒。',
+    reportingHint: '儲存後，需等待咖啡機下次上報才會更新。期間目前值可能仍顯示舊值，請稍後重新查看。',
   },
   home: {
     coverFlow: '飲品封面流',
@@ -963,6 +967,8 @@ const en = {
   },
   waterLevel: {
     title: 'Water tank level', subtitle: 'View the level and set a low-water alert', threshold: 'Low-water threshold', current: 'Current level', loadFailed: 'Could not read the water tank level. Please try again.', retry: 'Reload water level',
+    thresholdHint: 'Higher values alert you to refill earlier. 0 mm alerts only when the level reaches 0 mm; it does not turn the alert off.',
+    reportingHint: 'After saving, wait for the machine’s next report. The current value may remain unchanged until then; check again shortly.',
   },
   home: {
     coverFlow: 'Drink cover flow',
