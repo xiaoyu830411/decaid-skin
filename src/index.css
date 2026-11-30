@@ -7534,23 +7534,29 @@ html.app-viewport-active #root {
   display: flex;
   flex: 1;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   width: 100%;
   max-width: 1320px;
   min-height: 0;
   margin: 0 auto;
   padding: 14px 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .operation-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
   gap: 18px;
+  margin: auto 0;
 }
 
 .operation-card {
+  --utility-pattern-height: clamp(140px, 22vh, 190px);
   display: grid;
-  grid-template-rows: minmax(140px, 1fr) auto auto;
+  grid-template-rows: var(--utility-pattern-height) minmax(0, 1fr) var(--utility-footer-height, auto);
   gap: 12px;
   min-width: 0;
   min-height: 310px;
@@ -7582,6 +7588,11 @@ html.app-viewport-active #root {
   border-radius: 14px;
 }
 
+.operation-card-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .operation-card-copy strong {
   display: block;
   font-size: 27px;
@@ -7601,14 +7612,30 @@ html.app-viewport-active #root {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
   padding-top: 12px;
   border-top: 1px solid rgba(29, 29, 29, .1);
 }
 
 .operation-card-footer small {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--muted);
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 12px;
+}
+
+.operation-card-metrics {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(1.4em, auto));
+  gap: 4px;
+  align-content: center;
+  line-height: 1.4;
+}
+
+.operation-card-metric {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 .water-level-card .operation-card-footer small[role='alert'] {
@@ -7632,6 +7659,11 @@ html.app-viewport-active #root {
 .operation-card:disabled:hover {
   background: rgba(255, 252, 247, .72);
   transform: none;
+}
+
+.operation-card-footer > .operation-card-settings {
+  align-self: center;
+  flex: 0 0 auto;
 }
 
 .operation-card-footer > span {
@@ -7668,7 +7700,8 @@ html.app-viewport-active #root {
   }
 
   .operation-card {
-    grid-template-rows: minmax(64px, 1fr) auto auto;
+    --utility-pattern-height: clamp(64px, 20vh, 100px);
+    grid-template-rows: var(--utility-pattern-height) minmax(0, 1fr) var(--utility-footer-height, auto);
     gap: 4px;
     min-height: 190px;
     padding: 10px 14px;
@@ -7694,6 +7727,10 @@ html.app-viewport-active #root {
 
   .operation-card-footer small {
     font-size: 9px;
+  }
+
+  .operation-card-metrics {
+    gap: 2px;
   }
 
   .operation-card-footer > span {
@@ -7816,6 +7853,10 @@ html.app-viewport-active #root {
     margin: 4px 0 6px;
     font-size: 11px;
     line-height: 16px;
+  }
+
+  .utility-dialog-water .utility-save-hint {
+    display: block;
   }
 
   .utility-modal-body {

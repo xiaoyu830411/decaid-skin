@@ -3,7 +3,7 @@ export type UtilityType = 'hotWater' | 'steam' | 'flush' | 'water'
 export function UtilityPattern({ type }: { type: UtilityType }) {
   const drops = [[25, 22], [61, 45], [98, 20], [137, 48], [176, 24], [215, 50], [45, 66], [119, 64], [196, 69]]
   return (
-    <svg className={`utility-pattern utility-pattern-${type}`} viewBox="0 0 240 150" fill="none" aria-hidden="true" preserveAspectRatio="none">
+    <svg className={`utility-pattern utility-pattern-${type}`} viewBox="0 0 240 150" fill="none" aria-hidden="true" preserveAspectRatio="xMidYMin meet">
       {type === 'hotWater' && <>
         <rect width="240" height="150" fill="#f3ede4" />
         <path d="M0 77C32 67 54 86 84 76C116 66 143 86 174 76C201 68 220 74 240 79V150H0V77Z" fill="#df8a47" />

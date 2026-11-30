@@ -377,6 +377,37 @@ decaid 本地保存扩展保留既有小 JSON 行为，新增完整 Shot 文本�
 合并后的生产 Chrome 在简中、繁中、英文 × 844×390／1440×900 六组及额外缺少 `shotId` 用例中全部通过，覆盖真实 Shot、失败重试、同杯缓存、本机／扫码入口、二维码滚动、焦点圈定与恢复、阶段报告，以及历史与完成页分享按钮的静态、悬停和键盘焦点样式比较；报告为 `ok: true`、`browserErrors: []`、`runtimeExceptions: []`，六组完成页及加载、失败、就绪、二维码、缺少 id 等关键截图已实际查看。以上仍为隔离 HTTP／WebSocket fixture，不是 Decaid simulate、官方 Android WebView、真实手机扫码、真实 LAN 或 DE1 真机验收。
 
 本轮正式交付包为根目录 `easy-mode-萃取完成页分享-1.0.0.zip`；同时按 worktree 门禁生成 `artifacts/easy-mode-completion-share-v1-review.zip`。两包均为 1023288 bytes、15 个文件，SHA-256 同为 `730ce3c5c3186921a95ca7bb95643ccb782e2474e65d868eddaa6f6ca1bc8944`，逐字节相同；manifest id `easy-mode`、版本 `1.0.0`、根目录结构、资源、许可、路径安全、CRC、独立 `unzip -t` 和与 dist 的逐文件逐字节一致性均通过，`.DS_Store` 与 `.claude/` 未打入包内。历史 ZIP 均未覆盖，ZIP 不纳入功能或合并提交；主工作区仍需检查状态后执行 ff-only，不 push。
+### P08 冲煮头卡片与水位提醒修正
+
+本轮保持热水、蒸气、冲洗和水位四张卡片同一行、四列及整行等高，每个底部指标独占一行，设置入口位于底部右侧并垂直居中。四种 `UtilityPattern` 统一使用 `preserveAspectRatio="xMidYMid meet"` 完整等比显示，卡片使用统一响应式图片区域；总高度不足时由设置内容区纵向滚动，不裁掉底部信息或操作。水位阈值继续允许 `0–30 mm`、步进 `1`，三语说明数值越大越早提醒、`0 mm` 不是关闭，以及保存后需等待咖啡机下次上报、当前值可能暂时保持旧值。保留既有 `POST → 立即 GET` 保存链路，不新增轮询、WebSocket 或固定延迟确认。
+
+实现遵循红—绿—重构：首轮新增测试记录为 17 failed／17 passed，小屏水位弹窗提示补充测试记录为 2 failed，修复后定向测试转绿。最终本地 `npm test` 与 `TZ=UTC npm test` 均为 `Test Files 35 passed (35)`、`Tests 776 passed (776)`；`npm run typecheck`、`npm run build` 和 `git diff --check` 通过，构建只保留既有 legacy target 与大 chunk 非阻塞警告。原始日志位于 `artifacts/water-settings-layout-v1/`。
+
+本机 Headless Chrome 使用真实 `MachineSettingsPage`、三语 i18n 和只读 fixture，在 CSS 视口精确为 1280×800、1024×600、844×390 时验证四卡同行、整行等高、无横向页面溢出、底部可达及图片等比；三个视口卡片高度分别为 364.5px、376px、202px。已查看中英文截图和 844×390 英文水位弹窗截图，修复了小屏通用提示隐藏导致的新提示不可见问题。临时 fixture 与浏览器服务已清理；这些结果不是官方平板、Decaid `simulate=1` 或真实 DE1 验收。
+
+交付包排他新建为 `artifacts/easy-mode-冲煮头卡片与水位提醒-1.0.0.zip`，1024883 bytes，SHA-256 `fc6a0a887cb5e876e62ea68807748bc3434b5c684d2cf8622993381f0f9ad452`，共 15 个文件。manifest id `easy-mode`、版本 `1.0.0`；根目录直接包含 `index.html`／`manifest.json`，资源、许可、路径安全、CRC、独立 `unzip -t` 及与当前 dist 的逐文件逐字节一致性均通过，不含 `.DS_Store`、`.claude/`、临时 fixture 或验证日志。校验报告为 `artifacts/water-settings-layout-v1/package-report.json`。本轮未 commit、未 push，等待安装 review；官方平板、Decaid simulate 和真实 DE1 尚未验证。
+
+### P08 四卡底部共享行高与蒸气规范核查（subgrid 方案已撤回）
+
+**后续维护者提供实际 Decaid 窗口截图，证实插图下移并与标题、说明重叠；本机此前的 Chrome 视口验证没有覆盖到该实际表现。本节 ZIP 只保留为历史证据，不再作为交付，最终修复见下一节。**
+
+本轮只修正卡片布局并记录蒸气规范，不改变现有蒸气开关、温度、时长、流量或保存行为。四卡指标区统一预留三条网格轨道；支持 `subgrid` 的浏览器进一步让四张卡片共享父网格的图片、标题和底部行高，任一指标换行后也以实际最高 footer 对齐全部卡片。不支持 `subgrid` 的浏览器保留三行预留回退，但本轮没有旧版 WebView 实测。官方 `stopAtTemperature` 0–80°C 脚手架语义、现有 0–100 校验差异、DE1／Bengle 文档温域与官方 170°C 表单上限差异，以及机器级 `steamPurgeMode` 均只记录在 `docs/DESIGN.md`，未新增控件或改动校验。
+
+TDD 首先新增三行预留测试并取得 1 failed／5 passed，最小 CSS 实现后 6 项定向测试通过。真实 844×390 英文测量随后发现水位指标换行仍使 footer 不一致，因此不能记为完成；新增共享父网格测试再次取得红灯，实现后 7 项定向测试通过。最终本地 `npm test` 与 `TZ=UTC npm test` 均为 `Test Files 35 passed (35)`、`Tests 778 passed (778)`，时长分别 75.49s／75.70s；`npm run typecheck`、`npm run build`、`git diff --check` 通过，构建保留既有 legacy target 与大 chunk 非阻塞警告。日志位于 `artifacts/steam-card-footer-v1/`。
+
+最终本机 Headless Chrome 使用真实 `MachineSettingsPage`、三语 i18n 和只读 fixture，明确等待四卡挂载后采集五份报告：英文 1280×800、1024×600、844×390，以及中文 1280×800、844×390。五份报告均为 `cardCount: 4`，四卡同行、整卡等高、标题区等高、footer 顶边与高度一致、无标题／footer 重叠、无页面横向溢出且底部可达；英文三个视口的 footer 高度分别为 71.390625px、88.1875px、59.375px。五张 `verified-*.png` 最终截图均已逐张查看。早期空中文报告、未等待完整的空 geometry 和修复前报告不计为通过；临时 fixture、Vite 服务和 Chrome profiles 已清理。以上不是官方平板、Decaid `simulate=1`、真实 DE1 或旧版 WebView 验收。
+
+交付包排他新建为 `artifacts/easy-mode-冲煮头卡片底部对齐-1.0.0.zip`，1025041 bytes，SHA-256 `b7285a92bd7a841b8385a26405bd46b8c34cbdfe65e1c3e5bde41b19b5e03dca`，共 15 个文件。manifest id `easy-mode`、版本 `1.0.0`；根目录直接包含 `index.html`／`manifest.json`，资源、许可、路径安全、CRC、独立 `unzip -t` 及与当前 dist 的逐文件逐字节一致性均通过，不含 `.DS_Store`、`.claude/`、临时 fixture 或验证日志。校验报告为 `artifacts/steam-card-footer-v1/package-report.json`。本轮未 commit、未 push，等待安装 review；官方平板、Decaid simulate 和真实 DE1 尚未验证。
+
+### P08 图片顶部锚定与非 subgrid footer 对齐（当前交付）
+
+维护者截图确认上一方案的整个插图区域下移并与标题、说明重叠，不是正常的等比留白。本轮彻底移除跨卡 `subgrid`，恢复每张卡片独立的图片、标题和底部行；四种 `UtilityPattern` 改为 `xMidYMin meet`，保持完整等比并把多余留白放在图片下方。四块 footer 改为先移除统一高度变量、测量各卡自然内容高度，再以最大值设置 `--utility-footer-height`；内容、语言或视口变化后重新测量，允许高度缩小，不修改任何机器参数或保存逻辑。
+
+TDD 新增／更新测试后取得 4 failed／331 passed，分别证明 `subgrid` 仍在、图片仍垂直居中、卡片没有统一 footer 变量以及 resize 不会重测；最小实现后定向结果为 `Test Files 2 passed (2)`、`Tests 335 passed (335)`，包括 footer 从 88px 缩小到 76px 的重测。最终本地 `npm test` 与 `TZ=UTC npm test` 均为 `Test Files 35 passed (35)`、`Tests 779 passed (779)`，时长分别 76.87s／79.15s；`npm run typecheck`、`npm run build`、`git diff --check` 通过，构建保留既有 legacy target 与大 chunk 非阻塞警告。日志位于 `artifacts/utility-pattern-top-v1/`。
+
+本机 Headless Chrome 最终验证八个场景：中文 1000×650（2× 像素，对应维护者截图比例）、2000×1300、1280×800、844×390，英文 1280×800、1024×600、844×390，以及英文 844×390／10mm 强制换行。八份报告均为 `pass: true`，明确检查四卡挂载、图片贴近卡片内容顶边、图片与标题分离、标题与 footer 分离、四卡及标题区等高、footer 顶边与高度一致、顶部等比锚定、无横向溢出、底部可达和测量变量存在。英文 10mm 换行场景的 footer 从 47px 增至 60px 后仍四卡一致；八张最终截图均已实际查看。临时 fixture、Vite 服务和 Chrome profiles 已清理；修复后的安装包尚未取得维护者实际 Decaid 窗口 review，更不是官方平板、Decaid `simulate=1` 或真实 DE1 验收。
+
+交付包排他新建为 `artifacts/easy-mode-冲煮头图片与底部对齐-1.0.0.zip`，1025300 bytes，SHA-256 `097eb347f9bc6358b3b8375ec47675f68589d315a394b039e38fc6a3ff0bb78f`，共 15 个文件。manifest id `easy-mode`、版本 `1.0.0`；根目录直接包含 `index.html`／`manifest.json`，资源、许可、路径安全、CRC、独立 `unzip -t` 及与当前 dist 的逐文件逐字节一致性均通过，不含 `.DS_Store`、`.claude/`、临时 fixture 或验证日志。校验报告为 `artifacts/utility-pattern-top-v1/package-report.json`。交付时尚未 commit、未 push；维护者随后对上述 ZIP 明确回复“review 通过”，满足本地提交授权，但不授权 push，也不替代绑定合入提交 SHA 与 ZIP SHA-256 的专项真机批准。上一版含 `subgrid` 的 `easy-mode-冲煮头卡片底部对齐-1.0.0.zip` 不再作为交付。
 
 ## 1. 统一基线
 

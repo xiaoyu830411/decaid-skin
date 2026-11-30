@@ -6755,7 +6755,8 @@ describe('P08 冲煮头和水位设置', () => {
     client.getMachineWaterLevels.mockImplementationOnce(() => new Promise((resolve) => { finishWaterLoad = resolve }))
     await openMachineSettings(client)
 
-    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('75°C · 50 ml')
+    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('出水温度 75°C')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水量 50 ml')
     const waterCard = screen.getByRole('button', { name: '设置水箱水位' }) as HTMLButtonElement
     expect(waterCard.disabled).toBe(true)
     expect(waterCard.textContent).toContain('载入中…')
@@ -6778,7 +6779,8 @@ describe('P08 冲煮头和水位设置', () => {
       .mockResolvedValueOnce({ currentLevel: 44, refillLevel: 12 })
     await openMachineSettings(client)
 
-    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('75°C · 50 ml')
+    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('出水温度 75°C')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水量 50 ml')
     const errorAlert = await screen.findByRole('alert')
     expect(errorAlert.textContent).toContain('水箱水位读取失败，请重试。')
     const errorCard = errorAlert.closest('.water-level-card') as HTMLElement
@@ -6790,6 +6792,65 @@ describe('P08 冲煮头和水位设置', () => {
     expect((await screen.findByRole('button', { name: '设置水箱水位' })).textContent).toContain('44 mm')
     expect(screen.getByRole('button', { name: '设置水箱水位' }).textContent).toContain('缺水阈值 12 mm')
     expect(client.putMachineWaterRefillLevel).not.toHaveBeenCalled()
+  })
+
+  it('四张卡片的底部指标各自独占一行，设置入口保持在底部右侧', async () => {
+    const client = fakeClient()
+    await openMachineSettings(client)
+
+    const expectedMetrics = [
+      ['出水温度 75°C', '出水量 50 ml'],
+      ['蒸气温度 150°C', '蒸气时长 50 秒', '蒸气流量 0.8 ml/s'],
+      ['冲洗时长 10 秒', '冲洗流速 6 ml/s'],
+      ['当前水位 45 mm', '缺水阈值 10 mm'],
+    ]
+    const cards = Array.from(document.querySelectorAll('.operation-grid > .operation-card'))
+    expect(cards).toHaveLength(4)
+    for (const [index, card] of cards.entries()) {
+      expect(Array.from(card.querySelectorAll('.operation-card-metric')).map((metric) => metric.textContent)).toEqual(expectedMetrics[index])
+      expect(card.querySelector('.operation-card-footer > .operation-card-settings')?.textContent).toBe('设置')
+    }
+  })
+
+  it('窗口变化时按四卡自然最大高度统一底部，并能重新测量缩小高度', async () => {
+    const client = fakeClient()
+    await openMachineSettings(client)
+
+    const grid = document.querySelector('.operation-grid') as HTMLElement
+    const footers = Array.from(grid.querySelectorAll<HTMLElement>('.operation-card-footer'))
+    expect(footers).toHaveLength(4)
+    const heights = [60, 88, 60, 72]
+    const rectSpies = footers.map((footer, index) => vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue({ height: heights[index] } as DOMRect))
+
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(grid.style.getPropertyValue('--utility-footer-height')).toBe('88px')
+
+    rectSpies[1]!.mockReturnValue({ height: 68 } as DOMRect)
+    rectSpies[3]!.mockReturnValue({ height: 76 } as DOMRect)
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(grid.style.getPropertyValue('--utility-footer-height')).toBe('76px')
+  })
+
+  it('英文水位卡片保留独立指标行，弹窗说明阈值方向和上报延迟', async () => {
+    const client = fakeClient()
+    client.setOnboarding({ schemaVersion: 1, language: 'en', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: 'Group head & water level settings' }))
+    const waterCard = await screen.findByRole('button', { name: 'Set Water tank level' })
+
+    expect(Array.from(waterCard.querySelectorAll('.operation-card-metric')).map((metric) => metric.textContent)).toEqual([
+      'Current level 45 mm',
+      'Low-water threshold 10 mm',
+    ])
+    fireEvent.click(waterCard)
+    const dialog = await screen.findByRole('dialog', { name: 'Set Water tank level' })
+    expect(dialog.classList.contains('utility-dialog-water')).toBe(true)
+    const description = dialog.querySelector('.utility-save-hint')?.textContent ?? ''
+    expect(description).toContain('Higher values alert you to refill earlier')
+    expect(description).toContain('0 mm alerts only when the level reaches 0 mm; it does not turn the alert off.')
+    expect(description).toContain('After saving, wait for the machine’s next report.')
+    expect(description).toContain('The current value may remain unchanged until then; check again shortly.')
+    expect((within(dialog).getByRole('slider', { name: 'Low-water threshold' }) as HTMLInputElement).step).toBe('1')
   })
 
   it('水位弹窗展示当前毫米值与官方 0–30 mm 缺水阈值滑杆', async () => {
@@ -6806,6 +6867,11 @@ describe('P08 冲煮头和水位设置', () => {
     expect(threshold.step).toBe('1')
     expect(within(dialog).getByText('0 mm')).toBeTruthy()
     expect(within(dialog).getByText('30 mm')).toBeTruthy()
+    const description = dialog.querySelector('.utility-save-hint')?.textContent ?? ''
+    expect(description).toContain('保存后作为下次使用的默认值，不会立即启动。')
+    expect(description).toContain('数值越大，越早提醒加水')
+    expect(description).toContain('0 mm 表示水位降至 0 mm 时才提醒，不是关闭提醒。')
+    expect(description).toContain('保存后，需等待咖啡机下次上报才会更新。期间当前值可能仍显示旧值，请稍后重新查看。')
   })
 
   it('保存缺水阈值必须 POST 后 GET 回读，卡片只显示回读确认值', async () => {
@@ -6914,7 +6980,8 @@ describe('P08 冲煮头和水位设置', () => {
     expect(client.putWorkflowUtilities).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: '重新读取' }))
-    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('75°C · 50 ml')
+    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('出水温度 75°C')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水量 50 ml')
     expect(client.getWorkflowUtilities).toHaveBeenCalledTimes(3)
   })
 
@@ -6922,9 +6989,12 @@ describe('P08 冲煮头和水位设置', () => {
     const client = fakeClient()
     await openMachineSettings(client)
 
-    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('75°C · 50 ml')
-    expect(screen.getByRole('button', { name: '设置蒸气' }).textContent).toContain('150°C · 50 秒')
-    expect(screen.getByRole('button', { name: '设置冲煮头冲洗' }).textContent).toContain('10 秒 · 6 ml/s')
+    expect((await screen.findByRole('button', { name: '设置热水' })).textContent).toContain('出水温度 75°C')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水量 50 ml')
+    expect(screen.getByRole('button', { name: '设置蒸气' }).textContent).toContain('蒸气温度 150°C')
+    expect(screen.getByRole('button', { name: '设置蒸气' }).textContent).toContain('蒸气时长 50 秒')
+    expect(screen.getByRole('button', { name: '设置冲煮头冲洗' }).textContent).toContain('冲洗时长 10 秒')
+    expect(screen.getByRole('button', { name: '设置冲煮头冲洗' }).textContent).toContain('冲洗流速 6 ml/s')
     expect(screen.queryByText('尚未实现')).toBeNull()
     expect(screen.getByRole('status').textContent).toBe('DE1 已连接')
     expect(client.getWorkflowUtilities).toHaveBeenCalledTimes(2)
@@ -6948,7 +7018,8 @@ describe('P08 冲煮头和水位设置', () => {
     }))
     expect(client.setMachineState).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('80°C · 60 ml')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水温度 80°C')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水量 60 ml')
   })
 
   it('编辑蒸气温度、时长与流量，保留关闭阈值和其他真实参数', async () => {
@@ -6968,7 +7039,9 @@ describe('P08 冲煮头和水位设置', () => {
     }))
     expect(client.setMachineState).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('button', { name: '设置蒸气' }).textContent).toContain('155°C · 45 秒 · 1.2 ml/s')
+    expect(screen.getByRole('button', { name: '设置蒸气' }).textContent).toContain('蒸气温度 155°C')
+    expect(screen.getByRole('button', { name: '设置蒸气' }).textContent).toContain('蒸气时长 45 秒')
+    expect(screen.getByRole('button', { name: '设置蒸气' }).textContent).toContain('蒸气流量 1.2 ml/s')
   })
 
   it('弹窗内关闭再开启恢复上次调节的温度、时长和流量', async () => {
@@ -7039,7 +7112,8 @@ describe('P08 冲煮头和水位设置', () => {
     }))
     expect(client.setMachineState).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(screen.getByRole('button', { name: '设置冲煮头冲洗' }).textContent).toContain('12 秒 · 5.5 ml/s')
+    expect(screen.getByRole('button', { name: '设置冲煮头冲洗' }).textContent).toContain('冲洗时长 12 秒')
+    expect(screen.getByRole('button', { name: '设置冲煮头冲洗' }).textContent).toContain('冲洗流速 5.5 ml/s')
   })
 
   it('蒸气关闭时按官方规范禁用温度、时长和流量，保存仍保持关闭', async () => {
@@ -7118,7 +7192,8 @@ describe('P08 冲煮头和水位设置', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存设置' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(client.putWorkflowUtilities).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('80°C · 60 ml')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水温度 80°C')
+    expect(screen.getByRole('button', { name: '设置热水' }).textContent).toContain('出水量 60 ml')
   })
 
   it('参数弹窗支持统一关闭按钮、取消、Tab 焦点圈定、Escape 与焦点恢复', async () => {
@@ -7150,7 +7225,8 @@ describe('P08 冲煮头和水位设置', () => {
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(client.putWorkflowUtilities).not.toHaveBeenCalled()
-    expect(trigger.textContent).toContain('75°C · 50 ml')
+    expect(trigger.textContent).toContain('出水温度 75°C')
+    expect(trigger.textContent).toContain('出水量 50 ml')
   })
 
   it('参数弹窗显示实时数值、真实量程和只保存不启动的说明', async () => {
