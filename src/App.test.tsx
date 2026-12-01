@@ -6096,9 +6096,10 @@ describe('首启引导', () => {
     expect(screen.getByRole('button', { name: '繼續' })).toBeTruthy()
   })
 
-  it('语言写入期间禁用继续按钮，重复点击不会重复写 KV', async () => {
+  it('语言写入期间禁用继续按钮，重复点击不会重复写 KV 或提前留下本地语言', async () => {
     const client = fakeClient()
-    await renderApp(client)
+    const storage = memoryStorage()
+    await renderApp(client, storage)
     fireEvent.click(await screen.findByRole('button', { name: '简体中文' }))
     let finishSave: (() => void) | undefined
     client.setStore.mockImplementationOnce(() => new Promise<void>((resolve) => {
@@ -6109,11 +6110,13 @@ describe('首启引导', () => {
     fireEvent.click(confirm)
     expect(confirm.disabled).toBe(true)
     await waitFor(() => expect(client.setStore).toHaveBeenCalledTimes(1))
+    expect(storage.getItem('easymode.language')).toBeNull()
     fireEvent.click(confirm)
     expect(client.setStore).toHaveBeenCalledTimes(1)
 
     await act(async () => finishSave?.())
     expect(await screen.findByText('在屏幕上选择饮品，用冲煮头开始或停止。')).toBeTruthy()
+    expect(storage.getItem('easymode.language')).toBe('zh')
   })
 
   it('确认语言后写入 KV 并进入四功能介绍', async () => {
@@ -6127,6 +6130,25 @@ describe('首启引导', () => {
       language: 'zh',
       completed: false,
     }))
+  })
+
+  it('首启语言保存失败仍继续本次引导，不留下本地语言并在下次重新选择', async () => {
+    const client = fakeClient()
+    const storage = memoryStorage()
+    client.setStore.mockRejectedValueOnce(new Error('offline'))
+    await renderApp(client, storage)
+    fireEvent.click(await screen.findByRole('button', { name: 'English' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(await screen.findByText('Choose a drink on screen. Start or stop at the group head.')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe('Not saved yet. Setup will restart the next time you open the app.')
+    expect(storage.getItem('easymode.language')).toBeNull()
+
+    cleanup()
+    const nextClient = fakeClient()
+    await renderApp(nextClient, storage)
+    expect(await screen.findByRole('heading', { name: '选择语言' })).toBeTruthy()
+    expect(nextClient.setStore).not.toHaveBeenCalled()
   })
 
   it('四功能介绍显示圆形冲煮头示意、四个实体功能与停止，没有跳过入口', async () => {
@@ -6238,18 +6260,27 @@ describe('首启引导', () => {
     }))
   })
 
-  it('首启期间真实预热状态优先接管，回空闲恢复引导且不写完成标记', async () => {
+  it('语言选择优先于真实预热状态，确认语言后预热才接管介绍页', async () => {
     const { client } = await renderApp()
     await screen.findByRole('heading', { name: '选择语言' })
 
     act(() => client.emitSnapshot({ state: 'preheating', substate: 'preparingForShot' }))
+    expect(screen.getByRole('heading', { name: '选择语言' })).toBeTruthy()
+    expect(document.querySelector('.extraction-shell')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '简体中文' }))
+    fireEvent.click(screen.getByRole('button', { name: '继续' }))
+    await screen.findByText('在屏幕上选择饮品，用冲煮头开始或停止。')
     expect(document.querySelector('.extraction-shell .live-state')?.getAttribute('aria-label')).toBe('机器正在预热')
-    expect(document.querySelector('.extraction-title-header .connection-label:last-child')?.textContent).toBe('DE1 已连接')
-    expect(screen.queryByRole('heading', { name: '选择语言' })).toBeNull()
 
     act(() => client.emitSnapshot({ state: 'idle', substate: 'idle' }))
-    expect(await screen.findByRole('heading', { name: '选择语言' })).toBeTruthy()
-    expect(client.setStore).not.toHaveBeenCalled()
+    expect(await screen.findByText('在屏幕上选择饮品，用冲煮头开始或停止。')).toBeTruthy()
+    expect(client.setStore).toHaveBeenCalledTimes(1)
+    expect(client.setStore).toHaveBeenCalledWith('easy-mode', 'onboarding', {
+      schemaVersion: 1,
+      language: 'zh',
+      completed: false,
+    })
   })
 
   it('冲煮头和水位设置页不被真实萃取状态接管，其他页面仍跟随机器状态', async () => {
@@ -6685,16 +6716,21 @@ describe('首启引导', () => {
     })
   })
 
-  it('语言保存失败时显示错误并允许重试', async () => {
+  it('首启语言保存失败后仍可完成本次引导', async () => {
     const client = fakeClient()
-    client.setStore.mockRejectedValueOnce(new Error('offline'))
+    client.setStore.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined)
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: '简体中文' }))
     fireEvent.click(screen.getByRole('button', { name: '继续' }))
 
-    expect((await screen.findByRole('alert')).textContent).toBe('保存失败，请重试。')
-    fireEvent.click(screen.getByRole('button', { name: '继续' }))
-    expect(await screen.findByText('在屏幕上选择饮品，用冲煮头开始或停止。')).toBeTruthy()
+    expect((await screen.findByRole('alert')).textContent).toBe('暂未保存，下次启动将重新引导。')
+    fireEvent.click(screen.getByRole('button', { name: '开始使用' }))
+    expect(await screen.findByText('自由创作')).toBeTruthy()
+    expect(client.setStore).toHaveBeenLastCalledWith('easy-mode', 'onboarding', {
+      schemaVersion: 1,
+      language: 'zh',
+      completed: true,
+    })
   })
 })
 

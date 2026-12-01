@@ -71,6 +71,7 @@ export function App({ storage = window.localStorage, client: providedClient }: A
   const client = providedClient ?? defaultClient
   const [stage, setStage] = useState<Stage>('loading')
   const [saveError, setSaveError] = useState(false)
+  const [languageSaveWarning, setLanguageSaveWarning] = useState(false)
   const [confirmingLanguage, setConfirmingLanguage] = useState(false)
   const [completing, setCompleting] = useState(false)
   const [languageChangeOnly, setLanguageChangeOnly] = useState(false)
@@ -217,17 +218,23 @@ export function App({ storage = window.localStorage, client: providedClient }: A
   const confirmLanguage = async (code: LanguageCode) => {
     if (confirmingLanguage) return
     setConfirmingLanguage(true)
-    setStoredLanguage(storage, code)
     await i18n.changeLanguage(code)
     setSaveError(false)
+    setLanguageSaveWarning(false)
     try {
       await client.setStore('easy-mode', 'onboarding', { schemaVersion: 1, language: code, completed: languageChangeOnly })
+      setStoredLanguage(storage, code)
       if (languageChangeOnly) returnHome()
       else setStage('intro')
       setLanguageChangeOnly(false)
     } catch (error) {
-      setSaveError(true)
       log.error('save onboarding language failed', { language: code, error: String(error) })
+      if (languageChangeOnly) {
+        setSaveError(true)
+      } else {
+        setLanguageSaveWarning(true)
+        setStage('intro')
+      }
     } finally {
       setConfirmingLanguage(false)
     }
@@ -250,7 +257,8 @@ export function App({ storage = window.localStorage, client: providedClient }: A
   }
 
   const displayedSnapshot = completedSnapshot ?? machineSnapshot
-  const extractionVisible = stage !== 'machineSettings'
+  const extractionVisible = stage !== 'language'
+    && stage !== 'machineSettings'
     && displayedSnapshot !== null
     && (completedSnapshot !== null || MACHINE_TAKEOVER_STATES.has(displayedSnapshot.state))
     && (!activityDismissed || (displayedSnapshot.state === 'espresso' && displayedSnapshot.substate === 'pouringDone'))
@@ -282,7 +290,11 @@ export function App({ storage = window.localStorage, client: providedClient }: A
     return <OnboardingIntro
       onComplete={completeOnboarding}
       saving={completing}
-      error={saveError ? t('onboarding.saveFailed') : undefined}
+      error={saveError
+        ? t('onboarding.saveFailed')
+        : languageSaveWarning
+          ? t('onboarding.saveFailedRestart')
+          : undefined}
     />
   }
 

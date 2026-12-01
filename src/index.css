@@ -16,6 +16,8 @@
   --chart-target: #506c77;
   --radius: 18px;
   --touch: 64px;
+  --home-top-inset: 16px;
+  --home-right-inset: 20px;
   --slider-track: #d4ccc0;
   --slider-thumb: #736551;
   --slider-focus: #52765f;
@@ -147,6 +149,12 @@ html.app-viewport-active #root {
   color: var(--ink);
 }
 
+.language-shell {
+  --language-action-inset: clamp(64px, 10vw, 144px);
+  --language-action-width: 124px;
+  --language-gap: 24px;
+}
+
 .language-shell,
 .intro-shell,
 .onboarding-intro {
@@ -155,7 +163,8 @@ html.app-viewport-active #root {
 }
 
 .language-content {
-  width: min(100%, 600px);
+  width: min(600px, calc(100vw - 2 * (var(--language-action-inset) + var(--language-action-width) + var(--language-gap))));
+  min-width: 0;
   margin: auto;
 }
 
@@ -276,9 +285,12 @@ html.app-viewport-active #root {
   transform: translateX(4px);
 }
 
-.onboarding-language-next,
 .onboarding-intro-next {
   right: clamp(64px, 10vw, 144px);
+}
+
+.onboarding-language-next {
+  right: var(--language-action-inset);
 }
 
 .onboarding-error {
@@ -372,7 +384,7 @@ html.app-viewport-active #root {
   flex-direction: column;
   gap: 14px;
   height: var(--app-vh, 100dvh);
-  padding: 16px 20px 18px;
+  padding: var(--home-top-inset) var(--home-right-inset) 18px;
   overflow: hidden;
   background: var(--page-bg, var(--bg));
   transition: background-color .24s ease-out;
@@ -622,8 +634,8 @@ html.app-viewport-active #root {
 
 .lang-badge {
   position: fixed;
-  top: 16px;
-  right: 20px;
+  top: var(--home-top-inset);
+  right: var(--home-right-inset);
   z-index: 5;
   min-width: var(--touch);
   min-height: var(--touch);
@@ -2533,9 +2545,13 @@ html.app-viewport-active #root {
 }
 
 @media (max-height: 760px) {
+  :root {
+    --home-top-inset: 10px;
+  }
+
   .home {
     gap: 8px;
-    padding-top: 10px;
+    padding-top: var(--home-top-inset);
     padding-bottom: 10px;
   }
 
@@ -2558,12 +2574,23 @@ html.app-viewport-active #root {
 }
 
 @media (max-width: 900px), (max-height: 520px) {
+  :root {
+    --home-top-inset: 8px;
+    --home-right-inset: 10px;
+  }
+
   .onboarding-shell {
     padding: 14px 24px;
   }
 
+  .language-shell {
+    --language-action-inset: clamp(56px, 8vw, 96px);
+    --language-action-width: 100px;
+    --language-gap: 16px;
+  }
+
   .language-content {
-    width: min(480px, calc(100% - 190px));
+    width: min(480px, calc(100vw - 2 * (var(--language-action-inset) + var(--language-action-width) + var(--language-gap))));
   }
 
   .language-content h1 {
@@ -2592,9 +2619,12 @@ html.app-viewport-active #root {
     font-size: 14px;
   }
 
-  .onboarding-language-next,
   .onboarding-intro-next {
     right: clamp(56px, 8vw, 96px);
+  }
+
+  .onboarding-language-next {
+    right: var(--language-action-inset);
   }
 
   .group-head-diagram {
@@ -2617,7 +2647,7 @@ html.app-viewport-active #root {
   .home {
     --card-width: min(78vw, 680px);
     gap: 6px;
-    padding: 8px 10px;
+    padding: var(--home-top-inset) var(--home-right-inset);
   }
 
   .status-bar {
@@ -2638,8 +2668,8 @@ html.app-viewport-active #root {
   }
 
   .lang-badge {
-    top: 8px;
-    right: 10px;
+    top: var(--home-top-inset);
+    right: var(--home-right-inset);
   }
 
   .cover-flow-slide {
@@ -2795,6 +2825,28 @@ html.app-viewport-active #root {
   }
 }
 
+@media (max-width: 700px) {
+  .machine-summary {
+    gap: 4px;
+    padding: 0 2px;
+  }
+
+  .machine-utility-setting {
+    gap: 4px;
+    font-size: 10px;
+  }
+
+  .machine-utility-setting + .machine-utility-setting {
+    padding-left: 6px;
+  }
+
+  .machine-water-level {
+    gap: 4px;
+    padding-left: 6px;
+    font-size: 10px;
+  }
+}
+
 @media (max-height: 430px) {
   .language-content h1 {
     font-size: 30px;
@@ -2814,12 +2866,12 @@ html.app-viewport-active #root {
 
   .home {
     gap: 6px;
-    padding-top: 8px;
+    padding-top: var(--home-top-inset);
     padding-bottom: 8px;
   }
 
   .lang-badge {
-    top: 8px;
+    top: var(--home-top-inset);
   }
 }
 
