@@ -28,6 +28,7 @@ export interface ShotMachineMeasurement {
   targetPressure: number
   targetFlow: number
   mixTemperature: number
+  groupTemperature?: number | null
   profileFrame: number
 }
 
@@ -90,6 +91,7 @@ function parseMachineMeasurement(value: unknown): ShotMachineMeasurement | null 
     targetPressure: value.targetPressure,
     targetFlow: value.targetFlow,
     mixTemperature: value.mixTemperature,
+    groupTemperature: isMeasurementNumber(value.groupTemperature, 0, 110) ? value.groupTemperature : null,
     profileFrame: value.profileFrame,
   }
 }

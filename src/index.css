@@ -2223,7 +2223,7 @@ html.app-viewport-active #root {
   }
 
   .extraction-summary {
-    gap: 12px;
+    gap: 8px;
   }
 
   .extraction-title .page-header h1 {
@@ -2253,7 +2253,7 @@ html.app-viewport-active #root {
   }
 
   .extraction-summary-metrics {
-    gap: 12px;
+    gap: 8px;
   }
 
   .extraction-summary-metrics > div {
@@ -5266,11 +5266,25 @@ html.app-viewport-active #root {
 .history-summary .extraction-summary-metrics {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: start;
   gap: 16px;
 }
 
 .history-summary .extraction-summary-metrics > div {
+  display: flex;
   min-width: 0;
+  flex-direction: column;
+}
+
+.history-summary .extraction-summary-metrics > div > span {
+  flex: 0 0 2.4em;
+  line-height: 1.1;
+}
+
+.history-summary .extraction-summary-metrics .metric-note {
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .history-detail-heading {
@@ -5667,7 +5681,8 @@ html.app-viewport-active #root {
     gap: 8px;
   }
 
-  .history-summary .extraction-summary-metrics span {
+  .history-summary .extraction-summary-metrics > div > span {
+    flex-basis: 3.3em;
     font-size: 9px;
   }
 

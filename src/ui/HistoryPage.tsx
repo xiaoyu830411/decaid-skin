@@ -416,7 +416,7 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
                   <span className="legend-flow">{t('extraction.flow')}</span>
                   <span className="legend-target">{t('extraction.target')}</span>
                   <span className="legend-pressure">{t('extraction.pressure')}</span>
-                  <span className="legend-temperature">{t('extraction.temperature')}</span>
+                  <span className="legend-temperature">°C</span>
                   <span className="legend-output">{t('extraction.outputFlow')}</span>
                 </div>
               </div>
@@ -429,6 +429,7 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
                 <ShotChart
                   steps={detail.profile.steps}
                   frames={detail.measurements.map((measurement) => measurement.machine)}
+                  temperatureField="groupTemperature"
                   scaleFrames={detail.measurements.flatMap((measurement) => measurement.scale ? [measurement.scale] : [])}
                   startTimestamp={historyStartTimestamp}
                   dynamicTimeAxis

@@ -54,6 +54,7 @@ export function buildHistoryChartExportSvg(
   const markup = renderToStaticMarkup(createElement(ShotChart, {
     steps: detail.profile.steps,
     frames,
+    temperatureField: 'groupTemperature',
     scaleFrames,
     startTimestamp: startedAt,
     endTimestamp: replay.stoppedAt ?? detail.timestamp,

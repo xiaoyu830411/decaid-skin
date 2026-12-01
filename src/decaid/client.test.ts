@@ -133,6 +133,7 @@ describe('DecaidClient', () => {
         targetPressure: 9,
         targetFlow: 2.5,
         mixTemperature: 93.2,
+        groupTemperature: 96.2,
         profileFrame: 2,
       }),
     })
@@ -147,8 +148,45 @@ describe('DecaidClient', () => {
       targetPressure: 9,
       targetFlow: 2.5,
       mixTemperature: 93.2,
+      groupTemperature: 96.2,
       profileFrame: 2,
     })
+  })
+
+
+  it('实时 groupTemperature 缺失或非法时只降级温度，其他快照数据仍送达', () => {
+    const socket = {
+      onmessage: null as ((event: { data: unknown }) => void) | null,
+      onopen: null as ((event: unknown) => void) | null,
+      onerror: null as ((event: unknown) => void) | null,
+      onclose: null as ((event: unknown) => void) | null,
+      close: vi.fn(),
+    }
+    const onSnapshot = vi.fn()
+    const client = new DecaidClient({
+      fetchImpl: fakeFetch([], () => ({ ok: true, status: 200 })),
+      webSocketFactory: () => socket,
+    })
+    client.subscribeMachineSnapshots(onSnapshot)
+    const frame = {
+      timestamp: '2026-11-14T08:00:00.000Z',
+      state: { state: 'espresso', substate: 'pouring' },
+      pressure: 9.1,
+      flow: 2.5,
+      mixTemperature: 93.2,
+    }
+
+    for (const groupTemperature of [undefined, null, '96', 111]) {
+      socket.onmessage?.({ data: JSON.stringify({ ...frame, groupTemperature }) })
+    }
+
+    expect(onSnapshot).toHaveBeenCalledTimes(4)
+    for (const call of onSnapshot.mock.calls) {
+      expect(call[0]).toEqual(expect.objectContaining({
+        state: 'espresso', substate: 'pouring', pressure: 9.1, flow: 2.5,
+        mixTemperature: 93.2, groupTemperature: null,
+      }))
+    }
   })
 
 
@@ -181,7 +219,7 @@ describe('DecaidClient', () => {
     expect(onSnapshot).toHaveBeenCalledTimes(1)
     expect(onSnapshot).toHaveBeenCalledWith({
       state: 'steam', substate: 'pouring', timestamp: frame.timestamp,
-      pressure: 1.4, flow: 0.8, steamTemperature: 150, targetMixTemperature: 75,
+      pressure: 1.4, flow: 0.8, steamTemperature: 150, targetMixTemperature: 75, groupTemperature: null,
     })
   })
 
@@ -206,7 +244,7 @@ describe('DecaidClient', () => {
     socket.onmessage?.({ data: JSON.stringify({ state: { state: 'idle', substate: 'idle' } }) })
 
     expect(onSnapshot).toHaveBeenCalledTimes(1)
-    expect(onSnapshot).toHaveBeenCalledWith({ state: 'idle', substate: 'idle' })
+    expect(onSnapshot).toHaveBeenCalledWith({ state: 'idle', substate: 'idle', groupTemperature: null })
   })
 
   it('取消订阅后不再派送已排队的帧，重复取消不会重复关闭连接', () => {
@@ -260,7 +298,7 @@ describe('DecaidClient', () => {
     if (socketCount !== 2) return
     sockets[1].onopen?.({})
     sockets[1].onmessage?.({ data: JSON.stringify({ state: { state: 'espresso', substate: 'pouring' } }) })
-    expect(onSnapshot).toHaveBeenCalledWith({ state: 'espresso', substate: 'pouring' })
+    expect(onSnapshot).toHaveBeenCalledWith({ state: 'espresso', substate: 'pouring', groupTemperature: null })
     expect(onStatus).toHaveBeenCalledWith({ phase: 'reconnecting', attempt: 1 })
     expect(onStatus).toHaveBeenCalledWith({ phase: 'connected', attempt: 1 })
 
@@ -1422,6 +1460,7 @@ describe('DecaidClient', () => {
         targetFlow: 2,
         targetPressure: 9,
         mixTemperature: 93,
+        groupTemperature: 93,
         profileFrame: 0,
       },
       scale: {
@@ -1440,11 +1479,52 @@ describe('DecaidClient', () => {
         targetFlow: 0,
         targetPressure: 0,
         mixTemperature: 93,
+        groupTemperature: 93,
         profileFrame: 0,
       },
       scale: null,
       volume: null,
     }])
+  })
+
+  it('getShot 将缺失或非法 groupTemperature 作为缺失值并保留其他真实测量', async () => {
+    const measurement = (groupTemperature?: unknown) => ({
+      machine: {
+        timestamp: '2026-11-19T00:00:02.000Z',
+        state: { state: 'espresso', substate: 'pouring' },
+        flow: 2.5,
+        pressure: 9,
+        targetFlow: 2,
+        targetPressure: 9,
+        mixTemperature: 93,
+        groupTemperature,
+        profileFrame: 0,
+      },
+      scale: null,
+      volume: null,
+    })
+    let body: unknown
+    const client = new DecaidClient({
+      baseUrl: 'http://h',
+      fetchImpl: fakeFetch([], () => ({ ok: true, status: 200, body })),
+    })
+
+    for (const groupTemperature of [undefined, null, '93', 111]) {
+      body = {
+        id: 'shot-expected', timestamp: '2026-11-19T00:00:00.000Z',
+        workflow: { profile: profileRecordFixture.profile }, measurements: [measurement(groupTemperature)],
+      }
+      const shot = await client.getShot('shot-expected')
+      expect(shot.measurements[0].machine.groupTemperature).toBeNull()
+      expect(shot.measurements[0].machine.mixTemperature).toBe(93)
+    }
+
+    body = {
+      id: 'shot-expected', timestamp: '2026-11-19T00:00:00.000Z',
+      workflow: { profile: profileRecordFixture.profile }, measurements: [measurement(94.5)],
+    }
+    const shot = await client.getShot('shot-expected')
+    expect(shot.measurements[0].machine.groupTemperature).toBe(94.5)
   })
 
   it('getShot 保留完整原生 ShotRecord 供无损分享', async () => {

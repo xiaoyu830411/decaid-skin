@@ -162,6 +162,9 @@ describe('HistoryShareDownloadPage', () => {
       title: '记录时曲线',
       startedAtLabel: expect.stringContaining('2026'),
     }))
+    expect(exportPng.mock.calls[0][1].legend).toContainEqual({
+      label: '°C', color: 'var(--chart-temperature)',
+    })
     expect(createObjectURL.mock.calls[0][0]).toBe(firstPng)
     expect(createObjectURL.mock.calls[1][0]).toBe(secondPng)
     expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('记录时曲线-20261126-080910.png')

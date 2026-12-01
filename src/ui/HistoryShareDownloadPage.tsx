@@ -105,7 +105,7 @@ export function HistoryShareDownloadPage({ token, client }: Props) {
             { label: t('extraction.flow'), color: 'var(--chart-flow)' },
             { label: t('extraction.target'), color: 'var(--chart-target)' },
             { label: t('extraction.pressure'), color: 'var(--chart-pressure)' },
-            { label: t('extraction.temperature'), color: 'var(--chart-temperature)' },
+            { label: '°C', color: 'var(--chart-temperature)' },
             { label: t('extraction.outputFlow'), color: 'var(--chart-output)' },
           ],
         })
