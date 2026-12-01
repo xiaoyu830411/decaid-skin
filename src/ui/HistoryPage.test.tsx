@@ -20,7 +20,7 @@ const nativeShot = {
   measurements: [{
     machine: {
       state: { state: 'espresso', substate: 'pouring' }, timestamp: '2026-11-26T08:09:10',
-      pressure: 9, flow: 2, targetPressure: 9, targetFlow: 2, mixTemperature: 93, profileFrame: 0,
+      pressure: 9, flow: 2, targetPressure: 9, targetFlow: 2, mixTemperature: 93, groupTemperature: 96, profileFrame: 0,
     },
     scale: { timestamp: '2026-11-26T08:09:10', weight: 1, weightFlow: 0.5 }, volume: null,
   }],
@@ -77,6 +77,51 @@ describe('萃取历史详情分享入口', () => {
       shotId: 'shot-history', hasMeasurements: true,
       pageBackground: DEFAULT_DRINK_STORE.coverFlow[0].themeColor,
     }))
+  })
+})
+
+describe('萃取历史详情温度曲线', () => {
+  function createClient(detail = parseShotRecord(nativeShot)!) {
+    const client: HistoryClient & Partial<HistoryShareClient> = {
+      getShots: vi.fn().mockResolvedValue({ items: [detail], total: 1, limit: 20, offset: 0 }),
+      getShot: vi.fn().mockResolvedValue(detail),
+      deleteShot: vi.fn(),
+    }
+    return client
+  }
+
+  async function renderHistory(client: HistoryClient & Partial<HistoryShareClient>) {
+    render(<I18nextProvider i18n={i18n}><HistoryPage client={client} currentDrink={DEFAULT_DRINK_STORE.coverFlow[0]} onBack={vi.fn()} /></I18nextProvider>)
+    return screen.findByRole('region', { name: '萃取记录详情' })
+  }
+
+  it('实际温度曲线使用 groupTemperature 和官方 °C 图例，平均指标与时刻回读仍用 mixTemperature', async () => {
+    const detailRegion = await renderHistory(createClient())
+    const chart = within(detailRegion).getByRole('slider', { name: '完整萃取曲线' })
+
+    expect(chart.querySelector('.live-temperature-path')?.getAttribute('d')).toBe('M40 98.36')
+    expect(detailRegion.querySelector('.legend-temperature')?.textContent).toBe('°C')
+    expect(detailRegion.querySelector('.extraction-summary-metrics')?.textContent).toContain('93.0')
+
+    fireEvent.keyDown(chart, { key: 'Home' })
+    const readout = within(detailRegion).getByRole('region', { name: '历史时刻数据' })
+    expect(within(readout).getByText('水温').parentElement?.textContent).toContain('93.0°C')
+  })
+
+  it('非法 groupTemperature 只省略对应实际温度点，不回退 mixTemperature 或拒绝整杯', async () => {
+    const detail = parseShotRecord({
+      ...nativeShot,
+      measurements: [{
+        ...nativeShot.measurements[0],
+        machine: { ...nativeShot.measurements[0].machine, groupTemperature: 111 },
+      }],
+    })!
+    const detailRegion = await renderHistory(createClient(detail))
+    const chart = within(detailRegion).getByRole('slider', { name: '完整萃取曲线' })
+
+    expect(chart.querySelector('.live-temperature-path')?.getAttribute('d')).toBe('')
+    expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).not.toBe('')
+    expect(detailRegion.querySelector('.extraction-summary-metrics')?.textContent).toContain('93.0')
   })
 })
 

@@ -24,14 +24,14 @@ const detail = parseShotRecord({
     {
       machine: {
         state: { state: 'espresso', substate: 'preinfusion' }, timestamp: '2026-11-26T08:09:10',
-        pressure: 2.8, flow: 1.5, targetPressure: 3, targetFlow: 1.5, mixTemperature: 92, profileFrame: 0,
+        pressure: 2.8, flow: 1.5, targetPressure: 3, targetFlow: 1.5, mixTemperature: 92, groupTemperature: 96, profileFrame: 0,
       },
       scale: { timestamp: '2026-11-26T08:09:10', weight: 1.2, weightFlow: 0.4 }, volume: null,
     },
     {
       machine: {
         state: { state: 'espresso', substate: 'pouring' }, timestamp: '2026-11-26T08:09:20',
-        pressure: 8.8, flow: 2, targetPressure: 9, targetFlow: 2, mixTemperature: 93, profileFrame: 1,
+        pressure: 8.8, flow: 2, targetPressure: 9, targetFlow: 2, mixTemperature: 93, groupTemperature: 98, profileFrame: 1,
       },
       scale: { timestamp: '2026-11-26T08:09:20', weight: 12.2, weightFlow: 1.4 }, volume: null,
     },
@@ -62,6 +62,7 @@ describe('独立历史曲线 PNG 导出', () => {
     expect(documentSvg.documentElement.textContent).toContain('Flow')
     expect(documentSvg.querySelector('.live-flow-path')?.getAttribute('d')).not.toBe('')
     expect(documentSvg.querySelector('.live-pressure-path')?.getAttribute('d')).not.toBe('')
+    expect(documentSvg.querySelector('.live-temperature-path')?.getAttribute('d')).toMatch(/^M40 98\.36(?: |$)/)
     expect(documentSvg.querySelector('.extraction-chart-svg')?.namespaceURI).toBe('http://www.w3.org/2000/svg')
     expect(documentSvg.querySelector('.live-flow-path')?.namespaceURI).toBe('http://www.w3.org/2000/svg')
     expect(documentSvg.querySelector('.target-flow-path')).not.toBeNull()

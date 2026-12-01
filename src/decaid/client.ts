@@ -75,6 +75,7 @@ export interface MachineStateSnapshot {
   targetPressure?: number | null
   targetFlow?: number | null
   mixTemperature?: number | null
+  groupTemperature?: number | null
   targetMixTemperature?: number | null
   steamTemperature?: number | null
   profileFrame?: number | null
@@ -112,6 +113,8 @@ function parseMachineStateSnapshot(value: unknown): MachineStateSnapshot | null 
   const targetPressure = optionalNumber(value.targetPressure, 0, 16)
   const targetFlow = optionalNumber(value.targetFlow, 0, 16)
   const mixTemperature = optionalNumber(value.mixTemperature, 0, 110)
+  const parsedGroupTemperature = optionalNumber(value.groupTemperature, 0, 110)
+  const groupTemperature = typeof parsedGroupTemperature === 'number' ? parsedGroupTemperature : null
   const targetMixTemperature = optionalNumber(value.targetMixTemperature, 0, 110)
   const steamTemperature = optionalNumber(value.steamTemperature, 0, 200, true)
   const profileFrame = optionalNumber(value.profileFrame, 0, 255, true)
@@ -128,6 +131,7 @@ function parseMachineStateSnapshot(value: unknown): MachineStateSnapshot | null 
     ...(targetPressure === undefined ? {} : { targetPressure }),
     ...(targetFlow === undefined ? {} : { targetFlow }),
     ...(mixTemperature === undefined ? {} : { mixTemperature }),
+    groupTemperature,
     ...(targetMixTemperature === undefined ? {} : { targetMixTemperature }),
     ...(steamTemperature === undefined ? {} : { steamTemperature }),
     ...(profileFrame === undefined ? {} : { profileFrame }),

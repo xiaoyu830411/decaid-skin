@@ -834,6 +834,62 @@ describe('萃取详情页', () => {
     expect(document.querySelector('.live-time-cursor')?.getAttribute('x1')).toBe('960')
   })
 
+  it('实时与完成页实际温度曲线使用 groupTemperature 和 °C 图例，目标与完成页回读保持原口径', async () => {
+    const { client, update } = await renderPage(fakeClient(), {
+      ...pouring,
+      profileFrame: 0,
+      timestamp: '2026-11-14T08:00:00.000Z',
+      mixTemperature: 90,
+      groupTemperature: 96,
+    })
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    act(() => client.emitShotState(shotEvent()))
+
+    const liveChart = screen.getByRole('img', { name: '实时萃取曲线' })
+    expect(liveChart.querySelector('.live-temperature-path')?.getAttribute('d')).toBe('M40 85.64')
+    expect(liveChart.querySelector('.target-temperature-path')?.getAttribute('d')?.startsWith('M40 93.27')).toBe(true)
+    expect(document.querySelector('.extraction-chart-panel .legend-temperature')?.textContent).toBe('°C')
+
+    update({
+      ...pouring,
+      profileFrame: 0,
+      timestamp: '2026-11-14T08:00:04.000Z',
+      mixTemperature: 94,
+      groupTemperature: 98,
+    })
+    await waitFor(() => {
+      expect(liveChart.querySelector('.live-temperature-path')?.getAttribute('d')).toBe('M40 85.64 L960 80.55')
+    })
+
+    act(() => client.emitShotState(shotEvent({
+      event: 'decision', timestamp: '2026-11-14T08:00:06.000Z', state: 'stopping',
+      decision: { kind: 'stop', reason: 'targetWeight', details: null, data: { targetYield: 36 } },
+    })))
+    update({
+      ...pouring,
+      profileFrame: 0,
+      substate: 'pouringDone',
+      timestamp: '2026-11-14T08:00:07.000Z',
+      mixTemperature: 96,
+      groupTemperature: 100,
+    })
+
+    const completedChart = await screen.findByRole('slider', { name: '查看历史萃取曲线' })
+    expect(completedChart.querySelector('.live-temperature-path')?.getAttribute('d')?.startsWith('M40 85.64')).toBe(true)
+    expect(document.querySelector('.extraction-chart-panel .legend-temperature')?.textContent).toBe('°C')
+    fireEvent.keyDown(completedChart, { key: 'End' })
+    expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('水温94.0°C')
+  })
+
+  it('实时 groupTemperature 缺失时不回退 mixTemperature，其他曲线仍正常绘制', async () => {
+    await renderPage(fakeClient(), { ...pouring, mixTemperature: 90, groupTemperature: null })
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+
+    const chart = screen.getByRole('img', { name: '实时萃取曲线' })
+    expect(chart.querySelector('.live-temperature-path')?.getAttribute('d')).toBe('')
+    expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).not.toBe('')
+  })
+
   it('按真实快照绘制压力与流速曲线，而不是原型模拟轨迹', async () => {
     const { update } = await renderPage(fakeClient(), {
       ...pouring,
@@ -1283,6 +1339,7 @@ describe('萃取详情页', () => {
       pressure: 4,
       flow: 2,
       mixTemperature: 90,
+      groupTemperature: 100,
     })
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
     act(() => client.emitShotState(shotEvent()))
@@ -1293,6 +1350,7 @@ describe('萃取详情页', () => {
       pressure: 6,
       flow: 3,
       mixTemperature: 92,
+      groupTemperature: 102,
     })
     act(() => client.emitScale({ timestamp: '2026-11-14T08:00:04.000Z', weight: 10, weightFlow: 1 }))
     act(() => client.emitShotState(shotEvent({
@@ -1313,6 +1371,7 @@ describe('萃取详情页', () => {
       pressure: 9,
       flow: 2.5,
       mixTemperature: 94,
+      groupTemperature: 104,
     })
     act(() => client.emitScale({ timestamp: '2026-11-14T08:00:06.000Z', weight: 20, weightFlow: 1 }))
     act(() => client.emitShotState(shotEvent({
@@ -1331,6 +1390,7 @@ describe('萃取详情页', () => {
       pressure: 0,
       flow: 0,
       mixTemperature: 94,
+      groupTemperature: 104,
     })
 
     const complete = document.querySelector('.extraction-complete') as HTMLElement

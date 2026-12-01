@@ -488,7 +488,7 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
             <span className="legend-flow">{t('extraction.flow')}</span>
             <span className="legend-target">{t('extraction.target')}</span>
             <span className="legend-pressure">{t('extraction.pressure')}</span>
-            <span className="legend-temperature">{t('extraction.temperature')}</span>
+            <span className="legend-temperature">°C</span>
             <span className="legend-output">{t('extraction.outputFlow')}</span>
           </div>
         </div>
@@ -497,6 +497,7 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
           <ShotChart
             steps={workflow?.profile.steps ?? []}
             frames={frames}
+            temperatureField="groupTemperature"
             scaleFrames={scaleFrames}
             startTimestamp={shotTiming.startedAt}
             endTimestamp={shotTiming.stoppedAt}

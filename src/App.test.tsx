@@ -5398,6 +5398,7 @@ describe('P07 萃取历史', () => {
     targetPressure: 9,
     targetFlow: 2,
     mixTemperature,
+    groupTemperature: mixTemperature + 3,
     profileFrame: 0,
   })
 

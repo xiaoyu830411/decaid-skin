@@ -10,6 +10,7 @@ export type ShotChartFrame = Omit<MachineStateSnapshot, 'state'> & { state?: str
 interface ShotChartProps {
   steps: ProfileStep[]
   frames: ShotChartFrame[]
+  temperatureField?: 'mixTemperature' | 'groupTemperature'
   scaleFrames?: ScaleSnapshot[]
   startTimestamp?: string | null
   endTimestamp?: string | null
@@ -104,6 +105,7 @@ function smoothPath(points: ChartPoint[]): string {
 export function ShotChart({
   steps,
   frames,
+  temperatureField = 'mixTemperature',
   scaleFrames = [],
   startTimestamp,
   endTimestamp,
@@ -157,7 +159,7 @@ export function ShotChart({
   const commonMaximum = (
     base: number,
     stepKey: 'pressure' | 'flow' | 'temperature',
-    frameKey: 'pressure' | 'flow' | 'mixTemperature',
+    frameKey: 'pressure' | 'flow' | 'mixTemperature' | 'groupTemperature',
   ) => {
     const targetMaximum = steps.reduce((largest, step) => {
       const value = step[stepKey]
@@ -173,13 +175,13 @@ export function ShotChart({
     ? Math.ceil(measuredPressureMaximum / pressureTickStep) * pressureTickStep
     : measuredPressureMaximum
   const flowMaximum = commonMaximum(5, 'flow', 'flow')
-  const temperatureMaximum = commonMaximum(110, 'temperature', 'mixTemperature')
+  const temperatureMaximum = commonMaximum(110, 'temperature', temperatureField)
   const bottom = viewBoxHeight - 30
 
   const xCoordinate = (elapsed: number) => coordinate(LEFT + Math.min(Math.max(elapsed, 0), totalSeconds) / totalSeconds * (RIGHT - LEFT))
   const yCoordinate = (value: number, maximum: number) => coordinate(bottom - value / maximum * (bottom - TOP))
 
-  function actualPath(key: 'pressure' | 'flow' | 'mixTemperature', maximum: number): string {
+  function actualPath(key: 'pressure' | 'flow' | 'mixTemperature' | 'groupTemperature', maximum: number): string {
     const measured = points.reduce<ChartPoint[]>((result, point) => {
       const value = point.frame[key]
       if (typeof value === 'number') {
@@ -314,7 +316,7 @@ export function ShotChart({
         <path className="target-flow-path" d={targetPath(steps, 'flow', flowMaximum, targetOptions)} stroke="var(--chart-target)" strokeOpacity=".48" strokeWidth="1.4" strokeDasharray="5 8" vectorEffect="non-scaling-stroke" />
         <path className="target-pressure-path" d={targetPath(steps, 'pressure', pressureMaximum, targetOptions)} stroke="var(--chart-target)" strokeOpacity=".72" strokeWidth="1.6" strokeDasharray="6 7" vectorEffect="non-scaling-stroke" />
       </g>
-      <path className="live-temperature-path" d={actualPath('mixTemperature', temperatureMaximum)} stroke="var(--chart-temperature)" strokeOpacity=".62" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path className="live-temperature-path" d={actualPath(temperatureField, temperatureMaximum)} stroke="var(--chart-temperature)" strokeOpacity=".62" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       <path className="live-flow-path" d={actualPath('flow', flowMaximum)} stroke="var(--chart-flow)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       <path className="live-output-path" d={outputPath} stroke="var(--chart-output)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       <path className="live-pressure-path" d={actualPath('pressure', pressureMaximum)} stroke="var(--chart-pressure)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
