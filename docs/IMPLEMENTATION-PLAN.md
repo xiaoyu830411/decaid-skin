@@ -441,6 +441,14 @@ TDD 红灯保存在 `artifacts/extraction-live-temperature-metric-v1/unit-red.lo
 
 最终用户安装包为根目录 `easy-mode-萃取页实时水温指标-1.0.0.zip`，排他 review 包为 `artifacts/easy-mode-extraction-live-temperature-metric-v1-review.zip`。两包逐字节相同，均为 1023629 bytes、15 个文件、2560301 个解压字节，SHA-256 同为 `2f12b79bbe2a05e86230638ade5b8e988ce18600555b795d1058cfb44a2b4584`；manifest id `easy-mode`、版本 `1.0.0`、根目录结构、assets、images、许可、路径安全、无重复路径、CRC、独立 `unzip -t` 和与最终 dist 的逐文件逐字节一致性均通过，`.DS_Store` 与 `.claude/` 未打入包内。校验报告为 `artifacts/extraction-live-temperature-metric-final-v2/archive-validation.json`，独立解压日志与所有门禁日志一并保留。所有浏览器验收仍是生产构建上的隔离 HTTP／WebSocket fixture，不是 Decaid simulate、官方 Android WebView、真实手机扫码、真实 LAN 或 DE1 真机验收。历史 ZIP 与上一阶段 778 项测试、构建和归档证据均保留，但其安装包已被本轮最终构建取代；本轮代码与安装包已 review 通过，未 push。
 
+### EasyMode 1.1.0 正式发布（当前交付）
+
+本轮统一发布历史详情全屏、萃取完成页分享、冲煮头卡片与水位提示、冲煮头实际温度与实时水温、首启语言保存及响应式对齐等已合入成果。`package.json`、`package-lock.json` 根包两处和 `public/manifest.json` 的版本统一为 `1.1.0`，正式 tag 为 `v1.1.0`，Release 为非 Draft、非 Pre-release，保留既有 `v1.0.0` 与 Beta Release。
+
+发布前复用公开历史中同树且使用 GitHub noreply 的 `fc8c3f2`，重建其余本地未推送提交，逐提交校验文件树、提交信息、作者／提交者日期和 merge 拓扑不变；原私人邮箱版本不进入新发布链，不修改已公开历史，也不需要 force push。身份与版本变化后，旧合并批准不继承到本正式版。
+
+最终门禁、独立克隆、安装包、真机批准、Node 22 CI、公开全新克隆和 Release 附件回下载校验证据统一保存在排他目录 `artifacts/release-v1.1.0/`。只有最终 `1.1.0` 提交与安装包取得明确真机 review 通过，且推送前远端复核、CI 和公开克隆复验全部通过，才可创建并发布 tag 与 Release；浏览器 fixture、本机测试和旧 ZIP 批准均不代替本次真机验收。
+
 ## 1. 统一基线
 
 1. 页面结构、交互流程、视觉风格与数据模型以 `docs/DESIGN.md`（v2.1 原型对齐版）为准；其上游原型规范（decaid-skin-prototype 仓库的 dev-spec.md）已完成历史对齐，不再作为开发依赖。
