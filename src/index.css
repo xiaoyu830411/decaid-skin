@@ -2223,7 +2223,7 @@ html.app-viewport-active #root {
   }
 
   .extraction-summary {
-    gap: 12px;
+    gap: 8px;
   }
 
   .extraction-title .page-header h1 {
@@ -2253,7 +2253,7 @@ html.app-viewport-active #root {
   }
 
   .extraction-summary-metrics {
-    gap: 12px;
+    gap: 8px;
   }
 
   .extraction-summary-metrics > div {

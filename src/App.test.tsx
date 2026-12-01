@@ -6607,7 +6607,7 @@ describe('首启引导', () => {
       state: 'espresso', substate: 'pouring', timestamp: '2026-11-14T08:00:06.000Z',
       pressure: 8.6, flow: 2.3, profileFrame: 0,
     }))
-    expect(document.querySelectorAll('.extraction-summary-metrics > div')[2].textContent).toBe('时长00:04')
+    expect(document.querySelectorAll('.extraction-summary-metrics > div')[3].textContent).toBe('时长00:04')
     act(() => client.emitSnapshot({
       state: 'espresso', substate: 'pouringDone', timestamp: '2026-11-14T08:00:30.000Z',
       pressure: 0, flow: 0, profileFrame: 0,
@@ -6621,7 +6621,7 @@ describe('首启引导', () => {
     act(() => client.emitSnapshot({ state: 'idle', substate: 'idle', timestamp: '2026-11-14T08:00:30.200Z' }))
 
     expect(screen.getByText('萃取已结束，未收到结束原因')).toBeTruthy()
-    expect(document.querySelectorAll('.extraction-summary-metrics > div')[2].textContent).toBe('时长00:04')
+    expect(document.querySelectorAll('.extraction-summary-metrics > div')[3].textContent).toBe('时长00:04')
     expect(document.querySelector('.live-state')?.getAttribute('aria-label')).toBe('已完成')
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
@@ -6644,7 +6644,7 @@ describe('首启引导', () => {
       state: 'espresso', substate: 'pouring', timestamp: '2026-11-14T08:00:06.000Z',
       pressure: 8.6, flow: 2.3, profileFrame: 0,
     }))
-    expect(document.querySelectorAll('.extraction-summary-metrics > div')[2].textContent).toBe('时长00:04')
+    expect(document.querySelectorAll('.extraction-summary-metrics > div')[3].textContent).toBe('时长00:04')
 
     act(() => client.emitSnapshot({
       state: 'idle', substate: 'idle', timestamp: '2026-11-14T08:00:06.100Z',
@@ -6652,7 +6652,7 @@ describe('首启引导', () => {
     }))
 
     expect(await screen.findByText('萃取已结束，未收到结束原因')).toBeTruthy()
-    expect(document.querySelectorAll('.extraction-summary-metrics > div')[2].textContent).toBe('时长00:04')
+    expect(document.querySelectorAll('.extraction-summary-metrics > div')[3].textContent).toBe('时长00:04')
     expect(screen.getByText('8.6')).toBeTruthy()
     expect(document.querySelector('.live-state')?.getAttribute('aria-label')).toBe('已完成')
     expect(screen.queryByRole('button', { name: '停止' })).toBeNull()

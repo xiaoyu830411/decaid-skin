@@ -161,6 +161,88 @@ describe('萃取详情页', () => {
     expect(client.setMachineState).toHaveBeenCalledWith('idle')
   })
 
+  it('顶部水温位于压力左侧，实时与完成快照显示 groupTemperature 瞬时值', async () => {
+    const { update } = await renderPage(fakeClient(), {
+      ...pouring,
+      mixTemperature: 90,
+      groupTemperature: 96,
+    })
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    const metrics = () => document.querySelectorAll('.extraction-summary-metrics > div')
+
+    expect(metrics()).toHaveLength(5)
+    expect([...metrics()].map((metric) => metric.querySelector('span')?.textContent)).toEqual([
+      '水温', '压力', '流速', '时长', '出杯液重',
+    ])
+    expect(metrics()[0].textContent).toBe('水温96.0°C')
+    expect(metrics()[0].textContent).not.toContain('90.0')
+    expect(metrics()[1].textContent).toBe('压力9.1bar')
+
+    update({
+      ...pouring,
+      timestamp: '2026-11-14T08:00:06.000Z',
+      mixTemperature: 94,
+      groupTemperature: 98,
+    })
+    expect(metrics()[0].textContent).toBe('水温98.0°C')
+    expect(metrics()[0].textContent).not.toContain('94.0')
+
+    update({
+      ...pouring,
+      substate: 'pouringDone',
+      timestamp: '2026-11-14T08:00:07.000Z',
+      pressure: 0,
+      flow: 0,
+      mixTemperature: 100,
+      groupTemperature: 99,
+    })
+    await waitFor(() => expect(document.querySelector('.extraction-shell.is-finished')).not.toBeNull())
+    expect(metrics()[0].textContent).toBe('水温99.0°C')
+    expect(metrics()[0].textContent).not.toContain('100.0')
+    expect(metrics()[1].textContent).toBe('压力0.0bar')
+
+    update({
+      ...pouring,
+      substate: 'pouringDone',
+      timestamp: '2026-11-14T08:00:08.000Z',
+      pressure: 5,
+      flow: 6,
+      mixTemperature: 102,
+      groupTemperature: 105,
+    })
+    expect(metrics()[0].textContent).toBe('水温99.0°C')
+    expect(metrics()[1].textContent).toBe('压力0.0bar')
+  })
+
+  it('当前实时或完成快照缺少 groupTemperature 时水温显示缺失且不沿用旧值或 mixTemperature', async () => {
+    const { update } = await renderPage(fakeClient(), {
+      ...pouring,
+      mixTemperature: 90,
+      groupTemperature: 96,
+    })
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    const metrics = () => document.querySelectorAll('.extraction-summary-metrics > div')
+
+    update({ ...pouring, mixTemperature: 94, groupTemperature: null })
+    expect(metrics()[0].textContent).toBe('水温--')
+    expect(metrics()[0].textContent).not.toContain('94.0')
+    expect(metrics()[0].textContent).not.toContain('96.0')
+
+    update({ ...pouring, mixTemperature: 94, groupTemperature: 95 })
+    expect(metrics()[0].textContent).toBe('水温95.0°C')
+    update({
+      ...pouring,
+      substate: 'pouringDone',
+      timestamp: '2026-11-14T08:00:07.000Z',
+      mixTemperature: 100,
+      groupTemperature: null,
+    })
+    await waitFor(() => expect(document.querySelector('.extraction-shell.is-finished')).not.toBeNull())
+    expect(metrics()[0].textContent).toBe('水温--')
+    expect(metrics()[0].textContent).not.toContain('95.0')
+    expect(metrics()[0].textContent).not.toContain('100.0')
+  })
+
   it('停止按钮使用清晰可辨的实心方块图标', async () => {
     await renderPage()
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -204,7 +286,7 @@ describe('萃取详情页', () => {
 
     update({ ...pouring, timestamp: '2026-11-14T08:00:06.000Z', pressure: 8.7 })
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    await waitFor(() => expect(metrics[2].textContent).toBe('时长00:04'))
+    await waitFor(() => expect(metrics[3].textContent).toBe('时长00:04'))
   })
 
   it('shotState 提供开始与停止时刻时，时长从真实开始动态变化并在停止后锁定', async () => {
@@ -213,7 +295,7 @@ describe('萃取详情页', () => {
 
     act(() => client.emitShotState(shotEvent()))
     update({ ...pouring, timestamp: '2026-11-14T08:00:06.400Z' })
-    await waitFor(() => expect(document.querySelectorAll('.extraction-summary-metrics > div')[2].textContent).toBe('时长00:06'))
+    await waitFor(() => expect(document.querySelectorAll('.extraction-summary-metrics > div')[3].textContent).toBe('时长00:06'))
 
     act(() => client.emitShotState(shotEvent({
       event: 'decision',
@@ -231,8 +313,8 @@ describe('萃取详情页', () => {
     })
 
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    await waitFor(() => expect(metrics[2].textContent).toBe('时长00:10'))
-    expect(metrics[2].textContent).not.toContain('00:12')
+    await waitFor(() => expect(metrics[3].textContent).toBe('时长00:10'))
+    expect(metrics[3].textContent).not.toContain('00:12')
   })
 
   it('萃取结束显示 shotState 的真实停止原因，后续收尾事件不覆盖它', async () => {
@@ -762,8 +844,8 @@ describe('萃取详情页', () => {
     expect(await screen.findByText('35.5')).toBeTruthy()
     expect(screen.getByText('手动记录')).toBeTruthy()
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    expect(metrics[0].textContent).toBe('压力--')
-    expect(metrics[1].textContent).toBe('流速--')
+    expect(metrics[1].textContent).toBe('压力--')
+    expect(metrics[2].textContent).toBe('流速--')
   })
 
   it('缺少秤与人工液重时明确说明缺失原因', async () => {
@@ -771,7 +853,7 @@ describe('萃取详情页', () => {
 
     expect(await screen.findByText('暂无秤数据')).toBeTruthy()
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    expect(metrics[3].textContent).toContain('出杯液重--暂无秤数据')
+    expect(metrics[4].textContent).toContain('出杯液重--暂无秤数据')
   })
 
   it('实时时间轴按真实秒数扩展，并在停止后锁定实际结束时间', async () => {
@@ -1097,8 +1179,8 @@ describe('萃取详情页', () => {
 
     expect(await screen.findByText('正在预热，请稍候；机器准备好后会继续萃取。')).toBeTruthy()
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    expect(metrics[0].textContent).toBe('压力--')
-    expect(metrics[1].textContent).toBe('流速--')
+    expect(metrics[1].textContent).toBe('压力--')
+    expect(metrics[2].textContent).toBe('流速--')
     expect(screen.getByRole('button', { name: '停止' })).toBeTruthy()
   })
 
@@ -1107,7 +1189,7 @@ describe('萃取详情页', () => {
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
     update({ ...pouring, timestamp: '2026-11-14T08:00:06.000Z', pressure: 9 })
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    await waitFor(() => expect(metrics[2].textContent).toBe('时长00:04'))
+    await waitFor(() => expect(metrics[3].textContent).toBe('时长00:04'))
 
     update({
       state: 'preheating', substate: 'preparingForShot', timestamp: '2026-11-14T08:01:00.000Z',
@@ -1116,7 +1198,7 @@ describe('萃取详情页', () => {
     update({ ...pouring, timestamp: '2026-11-14T08:01:02.000Z', pressure: 7 })
     update({ ...pouring, timestamp: '2026-11-14T08:01:06.000Z', pressure: 8 })
 
-    await waitFor(() => expect(metrics[2].textContent).toBe('时长00:04'))
+    await waitFor(() => expect(metrics[3].textContent).toBe('时长00:04'))
     expect(screen.queryByText('01:04')).toBeNull()
     const chart = screen.getByRole('img', { name: '实时萃取曲线' })
     expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).toBe('M40 166.67 L960 143.33')
@@ -1179,10 +1261,10 @@ describe('萃取详情页', () => {
     act(() => client.emitScale({ timestamp: '2026-11-14T08:00:09.000Z', weight: 30, weightFlow: 9 }))
 
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    expect(metrics[0].textContent).toBe('压力0.0bar')
-    expect(metrics[1].textContent).toBe('流速0.0ml/s')
-    expect(metrics[3].textContent).toContain('12.0')
-    expect(metrics[3].textContent).not.toContain('30.0')
+    expect(metrics[1].textContent).toBe('压力0.0bar')
+    expect(metrics[2].textContent).toBe('流速0.0ml/s')
+    expect(metrics[4].textContent).toContain('12.0')
+    expect(metrics[4].textContent).not.toContain('30.0')
     expect(chart.querySelector('.live-output-path')?.getAttribute('d')).toBe(stoppedOutputPath)
   })
 
