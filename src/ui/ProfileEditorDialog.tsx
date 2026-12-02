@@ -329,7 +329,8 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
     }
   })
   const [recommendationsChanged, setRecommendationsChanged] = useState(false)
-  const [workspaceTab, setWorkspaceTab] = useState<'stages' | 'global'>('stages')
+  const [wizardStep, setWizardStep] = useState(1)
+  const [maxWizardStep, setMaxWizardStep] = useState(mode === 'new' ? 1 : 3)
   const [activeStep, setActiveStep] = useState(0)
   const [activeSection, setActiveSection] = useState<ProfileEditorSection | null>(null)
   const [saving, setSaving] = useState(false)
@@ -366,7 +367,7 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
       dialogRef.current?.querySelector<HTMLButtonElement>(`[data-stage-trigger="${index}-${section}"]`)?.focus({ preventScroll: true })
       restoreSummaryFocus.current = false
     }
-  }, [activeStep, activeSection])
+  }, [wizardStep, activeStep, activeSection])
 
   useEffect(() => {
     if (!rangeIssue) return
@@ -374,7 +375,7 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
     const input = [...dialogRef.current?.querySelectorAll<HTMLInputElement>('input[type="number"]') ?? []]
       .find((field) => field.getAttribute('aria-label') === label)
     input?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
-  }, [rangeIssue, activeStep, activeSection, t])
+  }, [rangeIssue, wizardStep, activeStep, activeSection, t])
 
   useEffect(() => {
     const strip = stageStripRef.current
@@ -445,7 +446,8 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
   const openSection = (index: number, section: ProfileEditorSection) => {
     expandedTrigger.current = { index, section }
     setActiveStep(index)
-    setWorkspaceTab('stages')
+    setWizardStep(2)
+    setMaxWizardStep((value) => Math.max(value, 2))
     setActiveSection(section)
     setError('')
   }
@@ -516,7 +518,7 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
     setStageKeys(imported.steps.map((_, index) => `${editorId}-import-${index}`))
     nextStageKey.current = imported.steps.length
     deletedStageKeys.current = new Set()
-    setWorkspaceTab('stages')
+    setMaxWizardStep(3)
     setActiveStep(0)
     setActiveSection(null)
     setError('')
@@ -677,10 +679,23 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
     return () => clearInterval(interval)
   }, [importDialog, importQr, importClient, t])
 
+  const goNext = () => {
+    if (wizardStep === 1 && !profile.title.trim()) {
+      setError(t('free.editor.nameRequired'))
+      return
+    }
+    setError('')
+    const target = Math.min(3, wizardStep + 1)
+    setWizardStep(target)
+    setMaxWizardStep((value) => Math.max(value, target))
+  }
+
   const save = async () => {
     if (saving) return
     const title = profile.title.trim()
     if (!title) {
+      setWizardStep(1)
+      setActiveSection(null)
       setError(t('free.editor.nameRequired'))
       return
     }
@@ -690,6 +705,8 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
     if (!unchangedOriginalName && existingRecords.some((record) => record.id !== initial?.id
       && (record.visibility === 'visible' || record.isDefault)
       && record.profile.title.trim().normalize('NFKC').toLocaleLowerCase() === normalized)) {
+      setWizardStep(1)
+      setActiveSection(null)
       setError(t('free.editor.nameDuplicate'))
       return
     }
@@ -708,10 +725,11 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
       if (issue.stepIndex >= 0) {
         expandedTrigger.current = { index: issue.stepIndex, section: issue.section }
         setActiveStep(issue.stepIndex)
-        setWorkspaceTab('stages')
+        setWizardStep(2)
         setActiveSection(issue.section)
       } else {
-        setWorkspaceTab('global')
+        const recommendationIssue = issue.field === 'defaultDoseWeight' || issue.field === 'defaultYieldWeight'
+        setWizardStep(recommendationIssue ? 1 : 3)
         setActiveSection(null)
       }
       setRangeIssue(issue)
@@ -729,6 +747,8 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
     }
     const parsedTags = parseTagInput(tags)
     if (!isTagListValid(parsedTags)) {
+      setWizardStep(1)
+      setActiveSection(null)
       setError(t('free.editor.tagsInvalid'))
       return
     }
@@ -853,10 +873,33 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
       >
         <header className="library-header profile-editor-header">
           <BackButton className="wizard-close profile-editor-back" label={t('free.editor.back')} disabled={saving} onClick={onClose} />
-          <div><h2 id="profile-editor-title">{t(`free.editor.${mode}`)}</h2><p>{t('free.editor.workspaceHint')}</p></div>
+          <div><h2 id="profile-editor-title">{t(`free.editor.${mode}`)}</h2></div>
+          <span className="step-count">{wizardStep} / 3</span>
         </header>
-        <div className="profile-editor-layout">
-          <section className="profile-editor-basics" aria-label={t('free.editor.basics')}>
+        <div className="wizard-body profile-editor-layout">
+          <nav className="wizard-steps" aria-label={t('free.editor.steps')}>
+            {([
+              ['basics', 'profile-basics-panel'],
+              ['stages', 'profile-stages-panel'],
+              ['globalSettings', 'profile-global-panel'],
+            ] as const).map(([key, panelId], index) => {
+              const number = index + 1
+              return <button
+                type="button"
+                key={key}
+                className={wizardStep === number ? 'active' : ''}
+                disabled={number > maxWizardStep || saving}
+                aria-current={wizardStep === number ? 'step' : undefined}
+                aria-controls={panelId}
+                onClick={() => setWizardStep(number)}
+              >
+                <span>0{number}</span>{t(`free.editor.${key}`)}{maxWizardStep >= number && <CheckIcon />}
+              </button>
+            })}
+            <p>{t('free.editor.workspaceHint')}</p>
+          </nav>
+          <div className="wizard-content profile-editor-workspace">
+          {wizardStep === 1 && <section id="profile-basics-panel" className="profile-editor-basics" aria-label={t('free.editor.basics')}>
             <h3>{t('free.editor.basics')}</h3>
             <label className="field-label">{t('free.editor.name')}<input disabled={saving} maxLength={80} value={profile.title} onChange={(event) => { updateProfile({ title: event.target.value }) }} placeholder={t('free.editor.namePlaceholder')} /></label>
             <ChoiceButtons label={t('free.editor.beverageType')} value={profile.beverage_type} options={beverageOptions} disabled={saving} onChange={(value) => updateProfile({ beverage_type: value as ProfileData['beverage_type'] })} />
@@ -870,13 +913,8 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
               <ProfileNumberField invalid={fieldInvalid(-1, 'defaultDoseWeight')} label={t('free.editor.defaultDoseWeight')} value={recommendations.doseWeight} min={PROFILE_FIELD_LIMITS.doseWeight.min} max={PROFILE_FIELD_LIMITS.doseWeight.max} step={PROFILE_FIELD_LIMITS.doseWeight.step} unit="g" disabled={saving} onChange={(value) => updateRecommendations({ doseWeight: value ?? Number.NaN })} />
               <ProfileNumberField invalid={fieldInvalid(-1, 'defaultYieldWeight')} label={t('free.editor.defaultYieldWeight')} value={recommendations.yieldWeight} min={PROFILE_FIELD_LIMITS.yieldWeight.min} max={PROFILE_FIELD_LIMITS.yieldWeight.max} step={PROFILE_FIELD_LIMITS.yieldWeight.step} unit="g" disabled={saving} onChange={(value) => updateRecommendations({ yieldWeight: value ?? Number.NaN })} />
             </section>
-          </section>
-          <div className="profile-editor-workspace" data-workspace={workspaceTab}>
-            <div className="profile-editor-workspace-tabs" role="tablist" aria-label={t('free.editor.workspaceTabs')}>
-              <button type="button" role="tab" id="profile-stages-tab" aria-controls="profile-stages-panel" aria-selected={workspaceTab === 'stages'} disabled={saving} onClick={() => setWorkspaceTab('stages')}>{t('free.editor.stages')}</button>
-              <button type="button" role="tab" id="profile-global-tab" aria-controls="profile-global-panel" aria-selected={workspaceTab === 'global'} disabled={saving} onClick={() => setWorkspaceTab('global')}>{t('free.editor.globalSettings')}</button>
-            </div>
-            <section id="profile-global-panel" hidden={workspaceTab !== 'global'} className={`profile-editor-global profile-global-settings${workspaceTab === 'global' ? ' active' : ''}`} aria-label={t('free.editor.globalSettings')}>
+          </section>}
+          {wizardStep === 3 && <section id="profile-global-panel" className="profile-editor-global profile-global-settings active" aria-label={t('free.editor.globalSettings')}>
               <div className="profile-workspace-heading">
                 <div><h3>{t('free.editor.globalSettings')}</h3><p>{t('free.editor.stopTargetHint')}</p></div>
               </div>
@@ -888,8 +926,8 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
               <p className="profile-editor-help">{t('free.editor.globalRangeHint')}</p>
               <ProfileNumberField invalid={fieldInvalid(-1, 'flowRange')} label={t('free.editor.flowRange')} value={sharedLimiterRange('pressure')} min={0} max={5} step={0.1} unit="ml/s" disabled={saving} onChange={(value) => updateLimiterRanges('pressure', value ?? Number.NaN)} />
               <ProfileNumberField invalid={fieldInvalid(-1, 'pressureRange')} label={t('free.editor.pressureRange')} value={sharedLimiterRange('flow')} min={0} max={5} step={0.1} unit="bar" disabled={saving} onChange={(value) => updateLimiterRanges('flow', value ?? Number.NaN)} />
-            </section>
-            <section id="profile-stages-panel" hidden={workspaceTab !== 'stages'} className={`profile-editor-stages${workspaceTab === 'stages' ? ' active' : ''}`} aria-label={t('free.editor.stages')}>
+            </section>}
+            {wizardStep === 2 && <section id="profile-stages-panel" className="profile-editor-stages active" aria-label={t('free.editor.stages')}>
             <div className="profile-workspace-heading profile-stage-heading">
               <div><h3>{t('free.editor.stages')}</h3><p>{t('free.editor.stageHint')}</p></div>
               <button type="button" className="text-button wizard-action add-stage-button" disabled={saving || profile.steps.length >= 100} onClick={() => addStep(activeStep)}><PlusIcon />{t('free.editor.addStage')}</button>
@@ -930,16 +968,24 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
                 )
               })}
             </div>
-          </section>
+          </section>}
           </div>
         </div>
         {error && <p id="profile-editor-error" className="form-error profile-editor-error" role="alert">{error}</p>}
         {importNotice && <p className="profile-editor-import-notice" role="status">{importNotice}</p>}
         <footer className="library-footer profile-editor-footer">
-          <span>{t('free.editor.saveHint')}</span>
+          <div className="wizard-footer-start">
+            {wizardStep === 1 ? <span className="profile-editor-save-hint">{t('free.editor.saveHint')}</span> : (
+              <button type="button" className="text-button wizard-action" disabled={saving} onClick={() => setWizardStep((value) => value - 1)}><ChevronLeftIcon />{t('wizard.previous')}</button>
+            )}
+          </div>
           <div className="save-actions">
             {importEnabled && <button ref={importTriggerRef} type="button" className="text-button profile-editor-import-button" disabled={saving || importFileBusy} onClick={openImport}><UploadIcon />{t('free.importShare')}</button>}
-            <button type="button" className="text-button wizard-next" disabled={saving} onClick={() => void save()}><CheckIcon />{saving ? t('free.editor.saving') : t('free.editor.save')}</button>
+            {wizardStep < 3 ? (
+              <button type="button" className="text-button wizard-action wizard-next" disabled={saving} onClick={goNext}>{t('wizard.next')}<ChevronRightIcon /></button>
+            ) : (
+              <button type="button" className="text-button wizard-action wizard-next" disabled={saving} onClick={() => void save()}><CheckIcon />{saving ? t('free.editor.saving') : t('free.editor.save')}</button>
+            )}
           </div>
         </footer>
         {importEnabled && <input

@@ -15,6 +15,7 @@ import { BackButton } from './BackButton'
 import { SearchField } from './SearchField'
 import { ProfileDeleteDialog } from './ProfileDeleteDialog'
 import { ProfileSparkline } from './ProfileSparkline'
+import { FreeProfileNotes } from './FreeProfileNotes'
 import { coordinate, profileDuration } from './profileChart'
 import { displayProfileTitle, sortProfilesForDisplay } from './profileDisplay'
 import { filterProfilesBySearch } from './profileSearch'
@@ -657,7 +658,7 @@ export function FreeCreationPage({ client, currentDrink, onBack }: FreeCreationP
           {loaded && !loadError && !selected && <p>{t('free.empty')}</p>}
           {selected && <>
             <header className="free-detail-heading">
-              <div><h2>{selectedTitle}</h2><p>{selected.profile.notes}</p></div>
+              <div><h2>{selectedTitle}</h2><FreeProfileNotes key={selected.id} profileId={selected.id} notes={selected.profile.notes} /></div>
               <div className="free-detail-actions">
                 <span className={`free-sync-status ${temporaryIssue ? 'error' : syncState}`} role="status">
                   {!temporaryIssue && syncState === 'ready' ? <CheckCircleIcon /> : temporaryIssue || syncState === 'error' ? <AlertCircleIcon /> : null}

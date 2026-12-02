@@ -3059,7 +3059,48 @@ describe('P06 自由创作', () => {
     await screen.findByRole('heading', { name: '自由创作', level: 1 })
   }
 
+  function openProfileBasics(dialog: HTMLElement) {
+    fireEvent.click(within(dialog).getByRole('button', { name: '01基本信息' }))
+  }
+
+  function openProfileStages(dialog: HTMLElement) {
+    const stages = within(dialog).getByRole('button', { name: '02萃取阶段' }) as HTMLButtonElement
+    if (!stages.disabled) {
+      fireEvent.click(stages)
+      return
+    }
+    const name = within(dialog).getByRole('textbox', { name: '曲线名称' }) as HTMLInputElement
+    if (!name.value) fireEvent.change(name, { target: { value: 'Stage draft' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }))
+  }
+
+  function openProfileGlobal(dialog: HTMLElement) {
+    const global = within(dialog).getByRole('button', { name: '03全局设定' }) as HTMLButtonElement
+    if (!global.disabled) {
+      fireEvent.click(global)
+      return
+    }
+    const name = within(dialog).queryByRole('textbox', { name: '曲线名称' }) as HTMLInputElement | null
+    if (name && !name.value) fireEvent.change(name, { target: { value: 'Global draft' } })
+    const next = within(dialog).queryByRole('button', { name: '下一步' })
+    if (next) fireEvent.click(next)
+    const remaining = within(dialog).queryByRole('button', { name: '下一步' })
+    if (remaining) fireEvent.click(remaining)
+  }
+
+  function saveProfileDraft(dialog: HTMLElement) {
+    const global = within(dialog).getByRole('button', { name: '03全局设定' }) as HTMLButtonElement
+    if (!global.disabled) fireEvent.click(global)
+    const next = within(dialog).queryByRole('button', { name: '下一步' })
+    if (next) fireEvent.click(next)
+    const remaining = within(dialog).queryByRole('button', { name: '下一步' })
+    if (remaining) fireEvent.click(remaining)
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+  }
+
   function openMaximum(dialog: HTMLElement) {
+    openProfileStages(dialog)
+    if (within(dialog).queryByRole('region', { name: '阶段 1 Maximum 设置' })) return
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 Maximum' }))
   }
 
@@ -3070,6 +3111,113 @@ describe('P06 自由创作', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     expect(screen.getByRole('dialog', { name: '添加新曲线' }).querySelector('.eyebrow')).toBeNull()
+  })
+
+  function measureNotes(element: HTMLElement, scrollHeight: number, clientHeight: number) {
+    Object.defineProperty(element, 'scrollHeight', { configurable: true, get: () => scrollHeight })
+    Object.defineProperty(element, 'clientHeight', { configurable: true, get: () => clientHeight })
+    act(() => { window.dispatchEvent(new Event('resize')) })
+  }
+
+  it('自由创作 Notes 仅在溢出时提供原位展开，收起后仍保留完整文本', async () => {
+    const client = fakeClient()
+    const notes = '第一段说明。\n第二段说明。\n第三段说明。\n第四段说明。\n第五段说明。'
+    await openFree(client, [{ ...appProfileFixture, profile: { ...appProfileFixture.profile, notes } }])
+    const paragraph = document.querySelector('.free-detail-heading p') as HTMLElement
+
+    measureNotes(paragraph, 160, 74)
+    const expand = await screen.findByRole('button', { name: '展开曲线说明' })
+    expect(expand.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(expand)
+
+    const collapse = screen.getByRole('button', { name: '收起曲线说明' })
+    expect(collapse.getAttribute('aria-expanded')).toBe('true')
+    expect(paragraph.classList).toContain('is-expanded')
+    expect(paragraph.textContent).toBe(notes)
+    fireEvent.click(collapse)
+    expect(screen.getByRole('button', { name: '展开曲线说明' }).getAttribute('aria-expanded')).toBe('false')
+    expect(paragraph.classList).not.toContain('is-expanded')
+
+    measureNotes(paragraph, 74, 74)
+    await waitFor(() => expect(screen.queryByRole('button', { name: '展开曲线说明' })).toBeNull())
+  })
+
+  it('自由创作切换曲线后 Notes 恢复固定收起状态', async () => {
+    const client = fakeClient()
+    const alpha = namedProfile('profile:00000000000000000002', 'Alpha')
+    const beta = namedProfile('profile:00000000000000000003', 'Beta')
+    alpha.profile.notes = 'Alpha 长说明'
+    beta.profile.notes = 'Beta 长说明'
+    await openFree(client, [alpha, beta])
+
+    measureNotes(document.querySelector('.free-detail-heading p') as HTMLElement, 160, 74)
+    fireEvent.click(await screen.findByRole('button', { name: '展开曲线说明' }))
+    expect(document.querySelector('.free-detail-heading p')?.classList).toContain('is-expanded')
+
+    fireEvent.click(screen.getByRole('option', { name: /Beta/ }))
+    expect(document.querySelector('.free-detail-heading p')?.classList).not.toContain('is-expanded')
+    expect(document.querySelector('.free-detail-heading p')?.textContent).toBe('Beta 长说明')
+
+    fireEvent.click(screen.getByRole('option', { name: /Alpha/ }))
+    expect(document.querySelector('.free-detail-heading p')?.classList).not.toContain('is-expanded')
+    measureNotes(document.querySelector('.free-detail-heading p') as HTMLElement, 160, 74)
+    expect((await screen.findByRole('button', { name: '展开曲线说明' })).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('曲线编辑器按基本信息、萃取阶段、全局设定分步，新建逐步解锁且仅最后一步保存', async () => {
+    const client = fakeClient()
+    await openFree(client)
+    fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
+    const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    const steps = within(dialog).getByRole('navigation', { name: '曲线编辑步骤' })
+    const stages = within(steps).getByRole('button', { name: '02萃取阶段' })
+    const global = within(steps).getByRole('button', { name: '03全局设定' })
+
+    expect(within(dialog).getByText('1 / 3')).toBeTruthy()
+    expect(within(dialog).getByRole('region', { name: '基本信息' })).toBeTruthy()
+    expect(within(dialog).queryByRole('list', { name: '阶段卡片' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: '保存曲线' })).toBeNull()
+    expect(stages).toHaveProperty('disabled', true)
+    expect(global).toHaveProperty('disabled', true)
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }))
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('请填写曲线名称。')
+    expect(within(dialog).getByText('1 / 3')).toBeTruthy()
+    openProfileBasics(dialog)
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: '三步草稿' } })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线说明' }), { target: { value: '往返后仍保留' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }))
+
+    expect(within(dialog).getByText('2 / 3')).toBeTruthy()
+    expect(within(dialog).getByRole('list', { name: '阶段卡片' })).toBeTruthy()
+    expect(within(dialog).queryByRole('textbox', { name: '曲线名称' })).toBeNull()
+    expect(global).toHaveProperty('disabled', true)
+    fireEvent.click(within(dialog).getByRole('button', { name: '上一步' }))
+    expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', '三步草稿')
+    expect(within(dialog).getByRole('textbox', { name: '曲线说明' })).toHaveProperty('value', '往返后仍保留')
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }))
+    expect(within(dialog).getByText('3 / 3')).toBeTruthy()
+    expect(within(dialog).getByRole('region', { name: '全局设定' })).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: '下一步' })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: '保存曲线' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: '导入曲线' })).toBeTruthy()
+  })
+
+  it('编辑与复制已有曲线从基本信息打开但三步均可直达', async () => {
+    const client = fakeClient()
+    await openFree(client)
+    for (const trigger of ['编辑曲线Adaptive v2', '复制并另存为']) {
+      fireEvent.click(screen.getByRole('button', { name: trigger }))
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('1 / 3')).toBeTruthy()
+      expect(within(dialog).getByRole('region', { name: '基本信息' })).toBeTruthy()
+      fireEvent.click(within(dialog).getByRole('button', { name: '03全局设定' }))
+      expect(within(dialog).getByText('3 / 3')).toBeTruthy()
+      expect(within(dialog).getByRole('region', { name: '全局设定' })).toBeTruthy()
+      expect(within(dialog).queryByRole('button', { name: '导入曲线' })).toBeNull()
+      fireEvent.click(within(dialog).getByRole('button', { name: '返回自由创作' }))
+    }
   })
 
   it('自由创作搜索下不显示萃取类型，底部分享紧邻复制并另存为且位于右下操作组', async () => {
@@ -3106,8 +3254,9 @@ describe('P06 自由创作', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Zulu Flow' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     const option = await screen.findByRole('option', { name: /Zulu Flow/ })
     await waitFor(() => expect(option.getAttribute('aria-selected')).toBe('true'))
@@ -3120,6 +3269,7 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileStages(dialog)
     const addStage = within(dialog).getByRole('button', { name: '添加阶段' })
 
     expect(addStage.querySelector('svg')).not.toBeNull()
@@ -3408,7 +3558,7 @@ describe('P06 自由创作', () => {
     }
   })
 
-  it('新建表单导入与保存组成右侧操作组，保存提示留在左侧', async () => {
+  it('新建表单导入与步骤操作组成右侧操作组，保存提示与上一步留在左侧', async () => {
     const client = fakeClient()
     await openFree(client, [appProfileFixture])
 
@@ -3416,15 +3566,23 @@ describe('P06 自由创作', () => {
     const editor = screen.getByRole('dialog', { name: '添加新曲线' })
     const footer = editor.querySelector('.profile-editor-footer') as HTMLElement
     const importButton = within(footer).getByRole('button', { name: '导入曲线' })
-    const saveButton = within(footer).getByRole('button', { name: '保存曲线' })
+    const nextButton = within(footer).getByRole('button', { name: '下一步' })
     const actions = importButton.parentElement
 
-    expect(actions).toBe(saveButton.parentElement)
+    expect(actions).toBe(nextButton.parentElement)
     expect(actions?.classList.contains('save-actions')).toBe(true)
     expect(footer.children).toHaveLength(2)
-    expect(footer.firstElementChild?.tagName).toBe('SPAN')
+    expect(footer.firstElementChild?.textContent).toBe('保存后自动选中并同步到咖啡机。')
     expect(footer.lastElementChild).toBe(actions)
-    expect(importButton.compareDocumentPosition(saveButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(footer).queryByRole('button', { name: '保存曲线' })).toBeNull()
+
+    fireEvent.change(within(editor).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Footer draft' } })
+    fireEvent.click(nextButton)
+    expect(within(footer).getByRole('button', { name: '导入曲线' })).toBeTruthy()
+    fireEvent.click(within(footer).getByRole('button', { name: '下一步' }))
+    const saveButton = within(footer).getByRole('button', { name: '保存曲线' })
+    expect(within(footer).getByRole('button', { name: '导入曲线' }).parentElement).toBe(saveButton.parentElement)
+    expect(within(footer).getByRole('button', { name: '上一步' })).toBeTruthy()
   })
 
   it('编辑与另存副本模式不提供导入入口', async () => {
@@ -3456,13 +3614,17 @@ describe('P06 自由创作', () => {
 
     // 导入只填充草稿：不创建曲线，编辑器保持打开并显示 inline 提示
     expect(await within(editor).findByDisplayValue('Imported Flow')).toBeTruthy()
+    expect(within(editor).getByText('1 / 3')).toBeTruthy()
+    expect(within(editor).queryByRole('textbox', { name: '阶段 1 名称' })).toBeNull()
+    expect(within(editor).getByRole('button', { name: '03全局设定' })).toHaveProperty('disabled', false)
+    openProfileStages(editor)
     expect((within(editor).getByRole('textbox', { name: '阶段 1 名称' }) as HTMLInputElement).value).toBe('Extraction')
     expect(client.createProfile).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: '添加新曲线' })).toBeTruthy()
     const notice = await within(editor).findByRole('status')
     expect(notice.textContent).toBe('已导入曲线内容，检查后保存。')
 
-    fireEvent.click(within(editor).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(editor)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     const [profile, options] = client.createProfile.mock.calls[0] as [ProfileData, { metadata?: ProfileMetadata } | undefined]
     expect(profile.title).toBe('Imported Flow')
@@ -3486,7 +3648,7 @@ describe('P06 自由创作', () => {
     expect(await within(editor).findByDisplayValue('My Flow')).toBeTruthy()
     expect(client.createProfile).not.toHaveBeenCalled()
 
-    fireEvent.click(within(editor).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(editor)
     const error = await within(editor).findByRole('alert')
     expect(error.textContent).toBe('曲线名称已存在，请换一个。')
     expect(client.createProfile).not.toHaveBeenCalled()
@@ -3567,7 +3729,7 @@ describe('P06 自由创作', () => {
     const notice = await within(editor).findByRole('status')
     expect(notice.textContent).toBe('已导入曲线内容，检查后保存。')
 
-    fireEvent.click(within(editor).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(editor)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     const [profile] = client.createProfile.mock.calls[0] as [ProfileData]
     expect(profile.title).toBe('Phone Flow')
@@ -3948,6 +4110,7 @@ describe('P06 自由创作', () => {
     expect(dialog.textContent).toContain('茶')
     expect(dialog.textContent).toContain('显示分类')
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 泵' }))
     const pump = within(dialog).getByRole('group', { name: '阶段 1 泵模式' })
     fireEvent.click(within(pump).getByRole('button', { name: '压力' }))
@@ -3955,8 +4118,9 @@ describe('P06 自由创作', () => {
     expect(within(dialog).getByRole('slider', { name: '阶段 1 压力' })).toBeTruthy()
     expect(within(dialog).queryByRole('slider', { name: '阶段 1 流速' })).toBeNull()
 
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Touch Pressure' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     expect(within(dialog).queryByRole('alert')).toBeNull()
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][0]).toMatchObject({
@@ -3980,21 +4144,25 @@ describe('P06 自由创作', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileStages(dialog)
     expect(within(dialog).getByRole('listitem', { name: '阶段 1' })).toBeTruthy()
     expect(within(dialog).queryByRole('group', { name: '阶段 1' })).toBeNull()
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Morning Flow' } })
     fireEvent.change(within(dialog).getByRole('textbox', { name: '显示分类' }), { target: { value: '美式' } })
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线说明' }), { target: { value: '每日柔和' } })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 温度' }))
     fireEvent.change(within(dialog).getByRole('slider', { name: '阶段 1 水温' }), { target: { value: '94' } })
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 水温' })).toHaveProperty('value', '94')
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 泵' }))
     fireEvent.change(within(dialog).getByRole('slider', { name: '阶段 1 流速' }), { target: { value: '2.2' } })
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 流速' })).toHaveProperty('value', '2.2')
     openMaximum(dialog)
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '42' } })
     expect(within(dialog).getByRole('slider', { name: '阶段 1 时长' })).toHaveProperty('value', '42')
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     const [profile, options] = client.createProfile.mock.calls[0]
@@ -4026,6 +4194,7 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Suggested Recipe' } })
 
     const dose = within(dialog).getByRole('spinbutton', { name: '默认建议粉重' })
@@ -4034,7 +4203,7 @@ describe('P06 自由创作', () => {
     expect(yieldWeight).toHaveProperty('value', '36')
     fireEvent.change(dose, { target: { value: '20' } })
     fireEvent.change(yieldWeight, { target: { value: '40.5' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     const [profile, options] = client.createProfile.mock.calls[0]
@@ -4050,6 +4219,30 @@ describe('P06 自由创作', () => {
     expect(profile).not.toHaveProperty('easyModeYieldWeight')
   })
 
+  it('默认建议粉重或液重越界时回到基本信息并标红对应输入', async () => {
+    const client = fakeClient()
+    await openFree(client)
+    fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
+    const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Invalid recommendations' } })
+
+    const invalidRecommendations = [
+      ['默认建议粉重', '0', '18', '默认建议粉重：当前值 0 g，允许范围为 0.1–50 g。'],
+      ['默认建议液重', '1001', '36', '默认建议液重：当前值 1001 g，允许范围为 0.1–1000 g。'],
+    ] as const
+    for (const [label, value, reset, message] of invalidRecommendations) {
+      openProfileBasics(dialog)
+      fireEvent.change(within(dialog).getByRole('spinbutton', { name: label }), { target: { value } })
+      saveProfileDraft(dialog)
+
+      expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', message)
+      expect(within(dialog).getByText('1 / 3')).toBeTruthy()
+      expect(within(dialog).getByRole('spinbutton', { name: label })).toHaveProperty('ariaInvalid', 'true')
+      expect(client.createProfile).not.toHaveBeenCalled()
+      fireEvent.change(within(dialog).getByRole('spinbutton', { name: label }), { target: { value: reset } })
+    }
+  })
+
   it('编辑器拆分并修剪标签，随新曲线真实写入 metadata', async () => {
     const client = fakeClient()
     client.createProfile.mockImplementation(async (profile: ProfileData, options: { metadata?: ProfileMetadata }) => ({
@@ -4062,11 +4255,12 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Tagged Flow' } })
     fireEvent.change(within(dialog).getByRole('textbox', { name: '标签' }), {
       target: { value: ' 花香、低压力，尾韵干净, 柔和 ' },
     })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][1]).toEqual({
@@ -4083,19 +4277,21 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Valid Tags' } })
     const tags = within(dialog).getByRole('textbox', { name: '标签' })
 
     fireEvent.change(tags, { target: { value: Array.from({ length: 13 }, (_, index) => `标签${index + 1}`).join('、') } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     expect((await within(dialog).findByRole('alert')).textContent).toContain('最多 12 个标签，每个不超过 24 个字符。')
+    expect(within(dialog).getByRole('button', { name: '01基本信息' }).getAttribute('aria-current')).toBe('step')
     expect(client.createProfile).not.toHaveBeenCalled()
 
-    fireEvent.change(tags, { target: { value: '超'.repeat(25) } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '标签' }), { target: { value: '超'.repeat(25) } })
+    saveProfileDraft(dialog)
     expect((await within(dialog).findByRole('alert')).textContent).toContain('最多 12 个标签，每个不超过 24 个字符。')
     expect(client.createProfile).not.toHaveBeenCalled()
-    expect(tags).toHaveProperty('value', '超'.repeat(25))
+    expect(within(dialog).getByRole('textbox', { name: '标签' })).toHaveProperty('value', '超'.repeat(25))
   })
 
   it('保存进行中锁定全部编辑控件，避免在飞请求与后续草稿不一致', async () => {
@@ -4113,8 +4309,9 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Unique Flow' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
 
     const fields = Array.from(dialog.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('button, input, select, textarea'))
@@ -4154,7 +4351,7 @@ describe('P06 自由创作', () => {
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
     openMaximum(dialog)
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '42' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledTimes(1))
     expect(client.updateProfile).toHaveBeenCalledWith(custom.id, {
@@ -4196,7 +4393,7 @@ describe('P06 自由创作', () => {
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
     expect(within(dialog).getByRole('textbox', { name: '标签' })).toHaveProperty('value', '旧标签')
     fireEvent.change(within(dialog).getByRole('textbox', { name: '标签' }), { target: { value: '花香、低压力' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledWith(custom.id, {
       profile: custom.profile,
@@ -4232,12 +4429,13 @@ describe('P06 自由创作', () => {
     openMaximum(dialog)
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '42' } })
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     expect((await within(dialog).findByRole('alert')).textContent).toContain('曲线已保存，但饮品引用更新失败；请重试。')
+    openMaximum(dialog)
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' })).toHaveProperty('value', '42')
     expect(client.updateProfile).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '编辑曲线' })).toBeNull())
     expect(client.updateProfile).toHaveBeenCalledTimes(1)
     expect(client.setStore).toHaveBeenCalledTimes(2)
@@ -4338,7 +4536,7 @@ describe('P06 自由创作', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const editor = screen.getByRole('dialog', { name: '添加新曲线' })
     fireEvent.change(within(editor).getByRole('textbox', { name: '曲线名称' }), { target: { value: '我的浓缩' } })
-    fireEvent.click(within(editor).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(editor)
 
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][0].title).toBe('我的浓缩')
@@ -4383,13 +4581,15 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Valid name' } })
     openMaximum(dialog)
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '128' } })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '在阶段 1 后添加' }))
     expect(within(dialog).getByRole('listitem', { name: '阶段 2' }).getAttribute('aria-current')).toBe('step')
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     expect((await within(dialog).findByRole('alert')).textContent).toBe('阶段 1 时长：当前值 128 秒，允许范围为 0–127 秒。')
     expect(within(dialog).getByRole('region', { name: '阶段 1 Maximum 设置' })).toBeTruthy()
@@ -4397,6 +4597,7 @@ describe('P06 自由创作', () => {
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }).getAttribute('aria-invalid')).toBe('true')
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' })
     expect(client.createProfile).not.toHaveBeenCalled()
+    openProfileBasics(dialog)
     expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', 'Valid name')
   })
 
@@ -4421,7 +4622,7 @@ describe('P06 自由创作', () => {
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
     expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', 'My Flow')
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledWith(custom.id, {
       profile: custom.profile,
@@ -4442,20 +4643,22 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
-    const name = within(dialog).getByRole('textbox', { name: '曲线名称' })
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }))
     expect((await within(dialog).findByRole('alert')).textContent).toContain('请填写曲线名称。')
-    fireEvent.change(name, { target: { value: '  Ａｄａｐｔｉｖｅ Ｖ２  ' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: '  Ａｄａｐｔｉｖｅ Ｖ２  ' } })
+    saveProfileDraft(dialog)
     expect((await within(dialog).findByRole('alert')).textContent).toContain('曲线名称已存在，请换一个。')
+    expect(within(dialog).getByText('1 / 3')).toBeTruthy()
     expect(client.createProfile).not.toHaveBeenCalled()
 
-    fireEvent.change(name, { target: { value: 'Unique Flow' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Unique Flow' } })
+    saveProfileDraft(dialog)
     expect((await within(dialog).findByRole('alert')).textContent).toContain('保存失败，草稿仍保留，请重试。')
-    expect(name).toHaveProperty('value', 'Unique Flow')
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    expect(within(dialog).getByText('3 / 3')).toBeTruthy()
+    openProfileBasics(dialog)
+    expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', 'Unique Flow')
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('dialog', { name: '添加新曲线' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Unique Flow', level: 2 })).toBeTruthy()
@@ -4467,7 +4670,7 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '复制并另存为' }))
     const dialog = screen.getByRole('dialog', { name: '另存为曲线' })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -4499,8 +4702,10 @@ describe('P06 自由创作', () => {
     act(() => client.emitSnapshot({ state: 'idle', substate: 'idle', timestamp: '2026-11-16T08:00:30.000Z' }))
     fireEvent.click(await screen.findByRole('button', { name: '返回到自由创作' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
-    expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', '萃取时的曲线草稿')
+    expect(within(dialog).getByText('2 / 3')).toBeTruthy()
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' })).toHaveProperty('value', '42')
+    openProfileBasics(dialog)
+    expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', '萃取时的曲线草稿')
   })
 
   it('引用写入失败后继续修改草稿时，从已保存的新曲线更新而不是丢弃新修改', async () => {
@@ -4533,11 +4738,12 @@ describe('P06 自由创作', () => {
     openMaximum(dialog)
     const seconds = within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' })
     fireEvent.change(seconds, { target: { value: '42' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await within(dialog).findByRole('alert')
 
-    fireEvent.change(seconds, { target: { value: '43' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    openMaximum(dialog)
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '43' } })
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledTimes(2))
     expect(client.updateProfile.mock.calls[1][0]).toBe(first.id)
@@ -4574,11 +4780,12 @@ describe('P06 自由创作', () => {
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
     const tags = within(dialog).getByRole('textbox', { name: '标签' })
     fireEvent.change(tags, { target: { value: '第一次' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await within(dialog).findByRole('alert')
 
-    fireEvent.change(tags, { target: { value: '第二次' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    openProfileBasics(dialog)
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '标签' }), { target: { value: '第二次' } })
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledTimes(2))
     expect(client.updateProfile.mock.calls[1][0]).toBe(first.id)
@@ -4594,16 +4801,16 @@ describe('P06 自由创作', () => {
     fireEvent.click(trigger)
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
     const back = within(dialog).getByRole('button', { name: '返回自由创作' })
-    const save = within(dialog).getByRole('button', { name: '保存曲线' })
     expect(within(dialog).getByRole('group', { name: '萃取类型' })).toBeTruthy()
     expect(within(dialog).queryByRole('combobox')).toBeNull()
     expect(within(dialog).getByRole('textbox', { name: '曲线说明' })).toBeTruthy()
+    const next = within(dialog).getByRole('button', { name: '下一步' })
 
-    save.focus()
+    next.focus()
     fireEvent.keyDown(document, { key: 'Tab' })
     expect(document.activeElement).toBe(back)
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
-    expect(document.activeElement).toBe(save)
+    expect(document.activeElement).toBe(next)
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(trigger)
@@ -4630,7 +4837,7 @@ describe('P06 自由创作', () => {
     await openFree(client, [appProfileFixture, hidden])
     fireEvent.click(screen.getByRole('button', { name: '复制并另存为' }))
     const dialog = screen.getByRole('dialog', { name: '另存为曲线' })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.setProfileVisibility).toHaveBeenCalledWith(hidden.id, 'visible'))
     const options = await screen.findAllByRole('option', { name: /Adaptive v2/ })
@@ -4671,8 +4878,9 @@ describe('P06 自由创作', () => {
     fireEvent.click(editButton)
     const dialog = screen.getByRole('dialog', { name: '另存为曲线' })
     expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', 'Adaptive v2 副本')
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Adaptive copy' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     const [profile, options] = client.createProfile.mock.calls[0]
@@ -4730,6 +4938,7 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileStages(dialog)
     const strip = within(dialog).getByRole('list', { name: '阶段卡片' })
     expect(within(strip).getAllByRole('listitem')).toHaveLength(1)
     const first = within(strip).getByRole('listitem', { name: '阶段 1' })
@@ -4781,10 +4990,12 @@ describe('P06 自由创作', () => {
     await openFree(client, [custom])
     fireEvent.click(screen.getByRole('button', { name: '编辑曲线Stable stages' }))
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
+    openProfileStages(dialog)
     const names = () => within(dialog).getAllByRole('listitem')
       .map((card) => (within(card).getByRole('textbox') as HTMLInputElement).value)
     const betaInput = within(dialog).getByRole('textbox', { name: '阶段 2 名称' }) as HTMLInputElement
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '在阶段 1 后添加' }))
     expect(betaInput).toHaveProperty('value', 'Beta')
     expect(names()).toEqual(['Alpha', 'Alpha', 'Beta', 'Gamma'])
@@ -4818,15 +5029,18 @@ describe('P06 自由创作', () => {
     await openFree(client, [custom])
     fireEvent.click(screen.getByRole('button', { name: '编辑曲线Clone isolation' }))
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '在阶段 1 后添加' }))
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 2 限制' }))
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 2 压力上限' }), { target: { value: '7' } })
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 2 限制容差' }), { target: { value: '1.1' } })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 2 继续条件' }))
     fireEvent.click(within(within(dialog).getByRole('group', { name: '阶段 2 继续条件比较' })).getByRole('button', { name: '低于' }))
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 2 继续条件阈值' }), { target: { value: '2' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledTimes(1))
     const steps = client.updateProfile.mock.calls[0][1].profile.steps
@@ -4868,7 +5082,7 @@ describe('P06 自由创作', () => {
     await openFree(client, [custom])
     fireEvent.click(screen.getByRole('button', { name: '编辑曲线Global settings' }))
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '全局设定' }))
+    openProfileGlobal(dialog)
 
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '预热储水盘' }), { target: { value: '40' } })
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '停止于重量' }), { target: { value: '42.5' } })
@@ -4876,7 +5090,7 @@ describe('P06 自由创作', () => {
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '预浸结束于' }), { target: { value: '1' } })
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '流量 Range' }), { target: { value: '1.2' } })
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '压力 Range' }), { target: { value: '0.8' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledTimes(1))
     const saved = client.updateProfile.mock.calls[0][1].profile as ProfileData
@@ -4898,17 +5112,17 @@ describe('P06 自由创作', () => {
     await openFree(client, [custom])
     fireEvent.click(screen.getByRole('button', { name: '编辑曲线Adaptive v2' }))
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '全局设定' }))
+    openProfileGlobal(dialog)
     const input = within(dialog).getByRole('spinbutton', { name: '预热储水盘' })
 
     fireEvent.change(input, { target: { value: '46' } })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '萃取阶段' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    openProfileStages(dialog)
+    saveProfileDraft(dialog)
 
     expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', '预热储水盘：当前值 46 °C，允许范围为 0–45 °C。')
-    expect(input).toHaveProperty('ariaInvalid', 'true')
+    expect(within(dialog).getByRole('spinbutton', { name: '预热储水盘' })).toHaveProperty('ariaInvalid', 'true')
     expect(client.updateProfile).not.toHaveBeenCalled()
-    expect(within(dialog).getByRole('tab', { name: '全局设定' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).getByRole('button', { name: '03全局设定' }).getAttribute('aria-current')).toBe('step')
   })
 
   it('全局 Range 错误定位全局设定而不是误跳到阶段编辑', async () => {
@@ -4916,18 +5130,19 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Invalid Range' } })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '全局设定' }))
+    openProfileGlobal(dialog)
     const input = within(dialog).getByRole('spinbutton', { name: '压力 Range' })
 
     fireEvent.change(input, { target: { value: '6' } })
-    fireEvent.click(within(dialog).getByRole('tab', { name: '萃取阶段' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    openProfileStages(dialog)
+    saveProfileDraft(dialog)
 
     expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', '压力 Range：当前值 6 bar，允许范围为 0–5 bar。')
-    expect(input).toHaveProperty('ariaInvalid', 'true')
+    expect(within(dialog).getByRole('spinbutton', { name: '压力 Range' })).toHaveProperty('ariaInvalid', 'true')
     expect(client.createProfile).not.toHaveBeenCalled()
-    expect(within(dialog).getByRole('tab', { name: '全局设定' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).getByRole('button', { name: '03全局设定' }).getAttribute('aria-current')).toBe('step')
   })
 
   it('单阶段限制容差错误仍定位该阶段，不误报为全局 Range', async () => {
@@ -4935,18 +5150,20 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Invalid stage Range' } })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 限制' }))
     fireEvent.click(within(within(dialog).getByRole('group', { name: '阶段 1 限制开关' })).getByRole('button', { name: '开启' }))
     const input = within(dialog).getByRole('spinbutton', { name: '阶段 1 限制容差' })
 
     fireEvent.change(input, { target: { value: '6' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
 
     expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', '阶段 1 限制容差：当前值 6 ±，允许范围为 0–5 ±。')
-    expect(input).toHaveProperty('ariaInvalid', 'true')
+    expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 限制容差' })).toHaveProperty('ariaInvalid', 'true')
     expect(client.createProfile).not.toHaveBeenCalled()
-    expect(within(dialog).getByRole('tab', { name: '萃取阶段' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(dialog).getByRole('button', { name: '02萃取阶段' }).getAttribute('aria-current')).toBe('step')
     expect(within(dialog).getByRole('region', { name: '阶段 1 限制设置' })).toBeTruthy()
   })
 
@@ -4964,6 +5181,7 @@ describe('P06 自由创作', () => {
     await openFree(client, [full])
     fireEvent.click(screen.getByRole('button', { name: '编辑曲线Full profile' }))
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
+    openProfileStages(dialog)
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(100)
     expect(within(dialog).getByRole('button', { name: '添加阶段' })).toHaveProperty('disabled', true)
     expect(within(dialog).getByRole('button', { name: '在阶段 100 后添加' })).toHaveProperty('disabled', true)
@@ -4971,6 +5189,7 @@ describe('P06 自由创作', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '删除阶段 100' }))
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(99)
     expect(within(dialog).getByRole('button', { name: '在阶段 99 后添加' })).toHaveProperty('disabled', false)
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '在阶段 99 后添加' }))
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(100)
   })
@@ -4985,6 +5204,7 @@ describe('P06 自由创作', () => {
     scrollIntoView.mockClear()
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileStages(dialog)
     const summary = within(dialog).getByRole('button', { name: '编辑阶段 1 温度' })
 
     summary.focus()
@@ -4998,60 +5218,59 @@ describe('P06 自由创作', () => {
     expect(document.activeElement).toBe(restoredSummary)
     expect(restoredSummary.textContent).toContain('咖啡 · 93°C')
     expect(within(dialog).queryByRole('region', { name: '阶段 1 温度设置' })).toBeNull()
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '在阶段 1 后添加' }))
     expect(within(dialog).getByRole('listitem', { name: '阶段 2' }).getAttribute('aria-current')).toBe('step')
     expect(scrollTo).toHaveBeenCalledWith({ left: expect.any(Number), behavior: 'smooth' })
     expect(scrollIntoView).not.toHaveBeenCalled()
   })
 
-  it('编辑器保留左侧基本信息，右侧顶部用萃取阶段与全局设定两个 tab 切换', async () => {
+  it('编辑器左侧用三步导航切换基本信息、萃取阶段与全局设定', async () => {
     const client = fakeClient()
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '编辑曲线Adaptive v2' }))
     const dialog = await screen.findByRole('dialog', { name: '编辑曲线' })
-    const tabs = within(dialog).getAllByRole('tab')
+    const basicsButton = within(dialog).getByRole('button', { name: '01基本信息' })
     const basics = within(dialog).getByRole('region', { name: '基本信息' })
 
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['萃取阶段', '全局设定'])
-    expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+    expect(basicsButton.getAttribute('aria-current')).toBe('step')
     expect(within(basics).getByRole('textbox', { name: '曲线名称' })).toBeTruthy()
     expect(within(basics).getByRole('spinbutton', { name: '默认建议粉重' })).toBeTruthy()
     expect(within(basics).queryByRole('spinbutton', { name: '预热储水盘' })).toBeNull()
+    expect(within(dialog).queryByRole('list', { name: '阶段卡片' })).toBeNull()
 
-    fireEvent.click(tabs[1])
-    expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+    openProfileGlobal(dialog)
+    expect(within(dialog).getByRole('button', { name: '03全局设定' }).getAttribute('aria-current')).toBe('step')
     const globalSettings = within(dialog).getByRole('region', { name: '全局设定' })
     expect(within(globalSettings).getByRole('spinbutton', { name: '预热储水盘' })).toBeTruthy()
     expect(within(globalSettings).queryByRole('spinbutton', { name: '默认建议粉重' })).toBeNull()
-    expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toBeTruthy()
+    expect(within(dialog).queryByRole('textbox', { name: '曲线名称' })).toBeNull()
     expect(within(dialog).queryByRole('list', { name: '阶段卡片' })).toBeNull()
 
-    fireEvent.click(tabs[0])
-    expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+    openProfileStages(dialog)
+    expect(within(dialog).getByRole('button', { name: '02萃取阶段' }).getAttribute('aria-current')).toBe('step')
     expect(within(dialog).getByRole('list', { name: '阶段卡片' })).toBeTruthy()
+    expect(within(dialog).queryByRole('region', { name: '全局设定' })).toBeNull()
   })
 
-  it('编辑器左侧基本信息不随右侧 tab 隐藏，且不自动聚焦名称', async () => {
+  it('编辑器不自动聚焦名称，步骤往返保留基本信息与阶段卡片交互', async () => {
     const client = fakeClient()
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
-    const stages = within(dialog).getByRole('tab', { name: '萃取阶段' })
-    const globalTab = within(dialog).getByRole('tab', { name: '全局设定' })
     const basics = within(dialog).getByRole('region', { name: '基本信息' })
 
-    expect(stages.getAttribute('aria-selected')).toBe('true')
     expect(basics).toHaveProperty('className', 'profile-editor-basics')
     expect(document.activeElement).not.toBe(within(basics).getByRole('textbox', { name: '曲线名称' }))
     fireEvent.change(within(basics).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Small tablet' } })
-    fireEvent.click(globalTab)
-    expect(globalTab.getAttribute('aria-selected')).toBe('true')
-    expect(within(basics).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', 'Small tablet')
-    expect(within(basics).getByRole('spinbutton', { name: '默认建议粉重' })).toBeTruthy()
-    fireEvent.click(stages)
-    expect(stages.getAttribute('aria-selected')).toBe('true')
+    openProfileGlobal(dialog)
+    expect(within(dialog).getByRole('button', { name: '03全局设定' }).getAttribute('aria-current')).toBe('step')
+    openProfileBasics(dialog)
+    expect(within(dialog).getByRole('textbox', { name: '曲线名称' })).toHaveProperty('value', 'Small tablet')
+    expect(within(dialog).getByRole('spinbutton', { name: '默认建议粉重' })).toBeTruthy()
+    openProfileStages(dialog)
     expect(within(dialog).getByRole('region', { name: '萃取阶段' })).toHaveProperty('className', 'profile-editor-stages active')
-    fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 Maximum' }))
+    openMaximum(dialog)
     const cards = within(dialog).getByRole('list', { name: '阶段卡片' })
     expect(cards.contains(within(dialog).getByRole('region', { name: '阶段 1 Maximum 设置' }))).toBe(true)
   })
@@ -5061,6 +5280,7 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '在阶段 1 后添加' }))
     const cards = within(dialog).getAllByRole('listitem')
     const trigger = within(cards[0]).getByRole('button', { name: '编辑阶段 1 温度' })
@@ -5106,6 +5326,7 @@ describe('P06 自由创作', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 温度' }))
     const sensor = within(dialog).getByRole('group', { name: '阶段 1 温度来源' })
     fireEvent.click(within(sensor).getByRole('button', { name: '水' }))
@@ -5113,6 +5334,7 @@ describe('P06 自由创作', () => {
     expect(temperature).toHaveProperty('step', '0.5')
     fireEvent.change(temperature, { target: { value: '94.5' } })
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 泵' }))
     const pump = within(dialog).getByRole('group', { name: '阶段 1 泵模式' })
     fireEvent.click(within(pump).getByRole('button', { name: '压力' }))
@@ -5123,8 +5345,9 @@ describe('P06 自由创作', () => {
     expect(within(dialog).getByRole('button', { name: '编辑阶段 1 温度' }).textContent).toContain('水')
     expect(within(dialog).getByRole('button', { name: '编辑阶段 1 泵' }).textContent).toContain('快地')
 
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Complete pump' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][0].steps[0]).toMatchObject({
       sensor: 'water', temperature: 94.5, pump: 'pressure', pressure: 6.5, transition: 'fast',
@@ -5143,6 +5366,7 @@ describe('P06 自由创作', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 限制' }))
     const toggle = within(dialog).getByRole('group', { name: '阶段 1 限制开关' })
     fireEvent.click(within(toggle).getByRole('button', { name: '开启' }))
@@ -5152,9 +5376,11 @@ describe('P06 自由创作', () => {
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 限制容差' })).toHaveProperty('max', '5')
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 限制容差' }), { target: { value: '1.2' } })
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 泵' }))
     const pump = within(dialog).getByRole('group', { name: '阶段 1 泵模式' })
     fireEvent.click(within(pump).getByRole('button', { name: '压力' }))
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 限制' }))
     const cap = within(dialog).getByRole('spinbutton', { name: '阶段 1 流量上限' })
     expect(cap).toHaveProperty('max', '15')
@@ -5162,8 +5388,9 @@ describe('P06 自由创作', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '收起阶段 1 限制设置' }))
     expect(within(dialog).getByRole('button', { name: '编辑阶段 1 限制' }).textContent).toContain('流量')
 
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Limited pressure' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][0].steps[0]).toMatchObject({
       pump: 'pressure', limiter: { value: 8, range: 1.2 },
@@ -5182,6 +5409,7 @@ describe('P06 自由创作', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 Maximum' }))
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 重量' })).toHaveProperty('value', '')
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 容量' })).toHaveProperty('value', '0')
@@ -5194,8 +5422,9 @@ describe('P06 自由创作', () => {
     expect(summary).toContain('500')
     expect(summary).toContain('45')
 
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Maximums' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][0].steps[0]).toMatchObject({ seconds: 42, volume: 500, weight: 45 })
   })
@@ -5208,32 +5437,30 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Maximum limits' } })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 Maximum' }))
-    const weight = within(dialog).getByRole('spinbutton', { name: '阶段 1 重量' })
-    const seconds = within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' })
-    const volume = within(dialog).getByRole('spinbutton', { name: '阶段 1 容量' })
-
     const invalidMaximums = [
-      [weight, '1001', '', '阶段 1 重量：当前值 1001 g，允许范围为 0–1000 g。'],
-      [seconds, '128', '30', '阶段 1 时长：当前值 128 秒，允许范围为 0–127 秒。'],
-      [volume, '1024', '0', '阶段 1 容量：当前值 1024 ml，允许范围为 0–1023 ml。'],
+      ['阶段 1 重量', '1001', '', '阶段 1 重量：当前值 1001 g，允许范围为 0–1000 g。'],
+      ['阶段 1 时长', '128', '30', '阶段 1 时长：当前值 128 秒，允许范围为 0–127 秒。'],
+      ['阶段 1 容量', '1024', '0', '阶段 1 容量：当前值 1024 ml，允许范围为 0–1023 ml。'],
     ] as const
-    for (const [field, value, reset, message] of invalidMaximums) {
-      fireEvent.change(field, { target: { value } })
-      fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    for (const [label, value, reset, message] of invalidMaximums) {
+      fireEvent.change(within(dialog).getByRole('spinbutton', { name: label }), { target: { value } })
+      saveProfileDraft(dialog)
       expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', message)
       expect(client.createProfile).not.toHaveBeenCalled()
-      expect(field).toHaveProperty('value', value)
-      fireEvent.change(field, { target: { value: reset } })
+      expect(within(dialog).getByRole('spinbutton', { name: label })).toHaveProperty('value', value)
+      fireEvent.change(within(dialog).getByRole('spinbutton', { name: label }), { target: { value: reset } })
     }
 
-    fireEvent.change(weight, { target: { value: '' } })
-    fireEvent.change(seconds, { target: { value: '0' } })
-    fireEvent.change(volume, { target: { value: '0' } })
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 重量' }), { target: { value: '' } })
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '0' } })
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 容量' }), { target: { value: '0' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '收起阶段 1 Maximum 设置' }))
     expect(within(dialog).getByRole('button', { name: '编辑阶段 1 Maximum' }).textContent).not.toMatch(/[1-9]/)
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][0].steps[0]).toMatchObject({ weight: null, seconds: 0, volume: 0 })
   })
@@ -5259,13 +5486,15 @@ describe('P06 自由创作', () => {
     await openFree(client)
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Required maximum' } })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 Maximum' }))
     const seconds = within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' })
 
     fireEvent.change(seconds, { target: { value: '' } })
     expect(seconds).toHaveProperty('value', '')
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', '阶段 1 时长：当前值 未填写，允许范围为 0–127 秒。')
     expect(client.createProfile).not.toHaveBeenCalled()
     expect(seconds).toHaveProperty('value', '')
@@ -5283,6 +5512,7 @@ describe('P06 自由创作', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
     const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
 
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 继续条件' }))
     expect(within(dialog).queryByRole('spinbutton', { name: '阶段 1 继续条件阈值' })).toBeNull()
     fireEvent.click(within(dialog).getByRole('group', { name: '阶段 1 继续条件开关' }).querySelectorAll('button')[1])
@@ -5295,8 +5525,9 @@ describe('P06 自由创作', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '收起阶段 1 继续条件设置' }))
     expect(within(dialog).getByRole('button', { name: '编辑阶段 1 继续条件' }).textContent).toContain('流量 低于 2.5 ml/s')
 
+    openProfileBasics(dialog)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '曲线名称' }), { target: { value: 'Move on flow' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.createProfile).toHaveBeenCalledTimes(1))
     expect(client.createProfile.mock.calls[0][0].steps[0].exit).toEqual({ type: 'flow', condition: 'under', value: 2.5 })
   })
@@ -5312,21 +5543,22 @@ describe('P06 自由创作', () => {
     await openFree(client, [custom])
     fireEvent.click(screen.getByRole('button', { name: '编辑曲线Exit safety' }))
     const dialog = screen.getByRole('dialog', { name: '编辑曲线' })
+    openProfileStages(dialog)
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 继续条件' }))
     fireEvent.click(within(within(dialog).getByRole('group', { name: '阶段 1 继续条件开关' })).getByRole('button', { name: '开启' }))
     const threshold = within(dialog).getByRole('spinbutton', { name: '阶段 1 继续条件阈值' })
 
     fireEvent.change(threshold, { target: { value: '0' } })
     expect(within(dialog).getByRole('spinbutton', { name: '阶段 1 继续条件阈值' })).toHaveProperty('value', '0')
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', '阶段 1 继续条件阈值：当前值 0 bar，允许范围为 大于 0 且不超过 12 bar。')
     expect(client.updateProfile).not.toHaveBeenCalled()
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 继续条件阈值' }), { target: { value: '13' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     expect(client.updateProfile).not.toHaveBeenCalled()
 
     fireEvent.click(within(within(dialog).getByRole('group', { name: '阶段 1 继续条件开关' })).getByRole('button', { name: '关闭' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: '保存曲线' }))
+    saveProfileDraft(dialog)
     await waitFor(() => expect(client.updateProfile).toHaveBeenCalledTimes(1))
     expect(client.updateProfile.mock.calls[0][1].profile.steps[0].exit).toBeNull()
   })

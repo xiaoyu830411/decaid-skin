@@ -5905,13 +5905,55 @@ html.app-viewport-active #root {
   overflow-wrap: anywhere;
 }
 
-.free-detail-heading p {
+.free-profile-notes {
+  position: relative;
   max-width: 660px;
   margin: 8px 0 0;
+}
+
+.free-detail-heading p {
+  display: -webkit-box;
+  height: 6.2em;
+  margin: 0;
+  overflow: hidden;
   color: #5b554d;
   font-size: 12px;
   line-height: 1.55;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.free-detail-heading p.is-expanded {
+  display: block;
+  height: auto;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.free-profile-notes.has-overflow:not(.is-expanded) p {
+  padding-right: 72px;
+}
+
+.free-profile-notes-toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: var(--touch);
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: var(--page-bg);
+  color: #514c45;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.free-profile-notes.is-expanded .free-profile-notes-toggle {
+  position: static;
+  display: flex;
+  align-items: center;
+  margin: 4px 0 0 auto;
 }
 
 .free-detail-actions {
@@ -6236,17 +6278,13 @@ html.app-viewport-active #root {
 }
 
 .profile-editor-layout {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(280px, .42fr) minmax(0, 1fr);
-  gap: 20px;
-  min-height: 0;
-  padding: 8px 0 12px;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 30px;
+  padding: 14px 0;
 }
 
 .profile-editor-workspace {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: block;
   min-width: 0;
   min-height: 0;
 }
@@ -6272,14 +6310,17 @@ html.app-viewport-active #root {
 }
 
 .profile-editor-workspace .profile-editor-global.profile-global-settings {
+  max-width: 900px;
   height: 100%;
-  margin-top: 0;
+  margin: 0 auto;
   padding: 4px 4px 16px 0;
   border-top: 0;
 }
 
 .profile-editor-basics {
+  max-width: 900px;
   height: 100%;
+  margin: 0 auto;
   padding: 4px 12px 16px 4px;
 }
 
@@ -6932,7 +6973,7 @@ html.app-viewport-active #root {
   flex-basis: 72px;
 }
 
-.profile-editor-footer > span {
+.profile-editor-save-hint {
   color: var(--muted);
   font-size: 13px;
 }
@@ -7067,12 +7108,18 @@ html.app-viewport-active #root {
     font-size: 25px;
   }
 
-  .free-detail-heading p {
-    display: -webkit-box;
+  .free-profile-notes {
+    min-height: 44px;
     margin-top: 5px;
-    overflow: hidden;
+  }
+
+  .free-profile-notes.is-expanded {
+    min-height: 0;
+  }
+
+  .free-detail-heading p {
+    height: 3.41em;
     font-size: 11px;
-    -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
 
@@ -7181,7 +7228,7 @@ html.app-viewport-active #root {
     flex-basis: 64px;
   }
 
-  .profile-editor-footer > span {
+  .profile-editor-save-hint {
     font-size: 11px;
   }
 
