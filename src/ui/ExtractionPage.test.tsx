@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { I18nextProvider } from 'react-i18next'
 import { ExtractionPage } from './ExtractionPage'
 import { initI18n } from '../i18n'
-import type { MachineSnapshotStatus, MachineStateSnapshot, ScaleConnectionStatus, ScaleSnapshot, ShotStateEvent, WorkflowSnapshot } from '../decaid/client'
+import type { MachineSnapshotStatus, MachineStateSnapshot, ProfileRecord, ScaleConnectionStatus, ScaleSnapshot, ShotStateEvent, WorkflowSnapshot } from '../decaid/client'
 import { parseShotRecord } from '../decaid/shots'
 
 const workflow: WorkflowSnapshot = {
@@ -80,6 +80,7 @@ function fakeClient() {
   let onShotState: ((event: ShotStateEvent) => void) | undefined
   return {
     getWorkflow: vi.fn().mockResolvedValue(workflow),
+    getProfiles: vi.fn().mockResolvedValue([]),
     setMachineState: vi.fn().mockResolvedValue(undefined),
     getShot: vi.fn(),
     getSystemInfo: vi.fn().mockResolvedValue({ version: '1.0.0', buildNumber: '1', commitShort: 'test', branch: 'test', fullVersion: '1.0.0-test', localIp: '192.168.1.20' }),
@@ -147,6 +148,29 @@ async function renderPage(
 afterEach(cleanup)
 
 describe('萃取详情页', () => {
+  it.each([
+    ['zh', '“万金油”曲线'],
+    ['en', 'I got your back'],
+  ] as const)('萃取页官方曲线在 %s 界面复用译名', async (language, expectedTitle) => {
+    const client = fakeClient()
+    const officialWorkflow: WorkflowSnapshot = {
+      ...workflow,
+      profile: { ...workflow.profile, title: 'I got your back' },
+    }
+    const officialRecord: ProfileRecord = {
+      id: 'profile:00000000000000000088',
+      visibility: 'visible',
+      isDefault: true,
+      metadata: { source: 'bundled', filename: 'I_got_your_back.json' },
+      profile: officialWorkflow.profile,
+    }
+    client.getWorkflow.mockResolvedValue(officialWorkflow)
+    client.getProfiles.mockResolvedValue([officialRecord])
+    await renderPage(client, pouring, { phase: 'connected', attempt: 0 }, language)
+
+    expect(await screen.findByText(expectedTitle)).toBeTruthy()
+  })
+
   it('显示真实 Workflow、遥测、当前 Profile 阶段，停止只请求机器回 idle', async () => {
     const { client } = await renderPage()
 

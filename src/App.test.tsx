@@ -33,8 +33,16 @@ const appProfileFixture: ProfileRecord = {
 
 const defaultHomeProfileFixture: ProfileRecord = {
   ...appProfileFixture,
+  id: 'profile:00000000000000000010',
   metadata: { source: 'bundled', filename: 'Default1.json' },
   profile: { ...appProfileFixture.profile, title: 'Default' },
+}
+
+const defaultFilterProfileFixture: ProfileRecord = {
+  ...appProfileFixture,
+  id: 'profile:00000000000000000011',
+  metadata: { source: 'bundled', filename: 'filter3.json' },
+  profile: { ...appProfileFixture.profile, title: 'Filter3', beverage_type: 'pourover' },
 }
 
 const appWorkflowUtilities = {
@@ -56,7 +64,7 @@ function memoryStorage(): Storage {
 }
 
 async function openNewWizardAtStep3(client: ReturnType<typeof fakeClient>) {
-  client.getProfiles.mockResolvedValue([appProfileFixture])
+  client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
   client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
   await renderApp(client)
   await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -148,7 +156,7 @@ function fakeClient() {
       if (key === 'historyShare') historyShare = null
       return Promise.resolve()
     }),
-    getProfiles: vi.fn().mockResolvedValue([]),
+    getProfiles: vi.fn().mockResolvedValue([defaultHomeProfileFixture]),
     createProfile: vi.fn(),
     updateProfile: vi.fn(),
     setProfileVisibility: vi.fn(),
@@ -264,7 +272,7 @@ afterEach(() => {
 
 describe('英文饮品向导底栏', () => {
   async function openEnglishNewWizardAtStep3(client: ReturnType<typeof fakeClient>) {
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'en', completed: true })
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: 'Organize drinks' }))
@@ -300,7 +308,7 @@ describe('英文饮品向导底栏', () => {
 
   it('编辑页使用 Delete、Copy as 与 Save，副本流程继续明确显示 Save copy', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'en', completed: true })
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Espresso' }))
@@ -419,7 +427,7 @@ describe('P04 整理全部饮品', () => {
 
   it('从整理页保存饮品后回到整理页并显示新名称', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, defaultFilterProfileFixture, appProfileFixture])
     await openOrganize(client)
     fireEvent.click(screen.getByRole('button', { name: '编辑手冲' }))
     await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
@@ -946,7 +954,7 @@ describe('P05 饮品三步向导', () => {
     const pngBytes = Uint8Array.from(atob(uploadedIcon.split(',')[1]), (character) => character.charCodeAt(0))
     const png = new File([pngBytes, new Uint8Array(1024 * 1024)], 'leaf.png', { type: 'image/png' })
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '自定义封面' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '自己的图标。' } })
@@ -999,7 +1007,7 @@ describe('P05 饮品三步向导', () => {
   it('选择茶照片会生成相关主题色，保存后主页显示照片与对应背景', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '清茶' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '清香温和。' } })
@@ -1079,7 +1087,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('有效草稿主题在整个向导实时预览，保存前不写饮品且保存后沿用预览值', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     const wizard = document.querySelector('.drink-wizard') as HTMLElement
     const input = screen.getByRole('textbox', { name: '背景颜色值' }) as HTMLInputElement
@@ -1161,7 +1169,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('手动 RGB 背景色规范化为大写 hex，派生强调色且保留自动副本', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '蓝色浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '手动配色。' } })
@@ -1200,7 +1208,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('非法背景色保留草稿并阻止 KV 写入，改为合法 hex 后清除错误并保存', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '配色浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '手动配色。' } })
@@ -1301,7 +1309,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('保存时至少一种语言同时有名称和介绍，首个完整语言自动成为默认', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '多语言饮品' } })
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
@@ -1341,7 +1349,7 @@ describe('P05 饮品三步向导', () => {
     const dose = screen.getByRole('slider', { name: '粉量（克）' }) as HTMLInputElement
     const yieldSlider = screen.getByRole('slider', { name: '液量（克）' }) as HTMLInputElement
     const temperature = screen.getByRole('slider', { name: '水温（°C）' }) as HTMLInputElement
-    expect([dose.min, dose.max, dose.value]).toEqual(['1', '40', '18'])
+    expect([dose.min, dose.max, dose.value]).toEqual(['0.1', '40', '18'])
     expect([yieldSlider.min, yieldSlider.max, yieldSlider.value]).toEqual(['0', '400', '36'])
     expect([temperature.min, temperature.max, temperature.value]).toEqual(['20', '100', '93'])
     expect(screen.queryByRole('slider', { name: '最低水温（°C）' })).toBeNull()
@@ -1383,7 +1391,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('配方滑杆提供独立加减按钮，粉量和液量可按 0.1g 精调、保存并回读', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '早安浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '柔和一点，适合慢慢喝。' } })
@@ -1414,7 +1422,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('配方页不提供烘焙度配置，编辑保存保留旧饮品烘焙度', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setDrinks({
       ...DEFAULT_DRINK_STORE,
       coverFlow: DEFAULT_DRINK_STORE.coverFlow.map((drink, index) => (
@@ -1437,9 +1445,108 @@ describe('P05 饮品三步向导', () => {
     await waitFor(() => expect(client.setStore).toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything()))
     expect((client.readDrinks() as DrinkStore).coverFlow[0].roastLevel).toBe('extra-dark')
   })
+  it('旧配方超出滑杆范围时不预改值，保存返回配方步骤并在修正前阻止写入', async () => {
+    const client = fakeClient()
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        { ...DEFAULT_DRINK_STORE.coverFlow[0], doseGrams: 45, yieldGrams: 500 },
+        ...DEFAULT_DRINK_STORE.coverFlow.slice(1),
+      ],
+    })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '编辑浓缩' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    await screen.findByRole('button', { name: /Default/ })
+
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect((await screen.findByRole('alert')).textContent).toBe('粉量需为 0.1–40 克，液量需为 0–400 克，请修正后再保存。')
+    expect(screen.getByText('2 / 3')).toBeTruthy()
+    const dose = screen.getByRole('slider', { name: '粉量（克）' }) as HTMLInputElement
+    const yieldSlider = screen.getByRole('slider', { name: '液量（克）' }) as HTMLInputElement
+    expect(document.querySelector('output[for="drink-dose"]')?.textContent).toBe('45g')
+    expect(document.querySelector('output[for="drink-yield"]')?.textContent).toBe('500g')
+    expect([dose.min, dose.max, yieldSlider.min, yieldSlider.max]).toEqual(['0.1', '40', '0', '400'])
+    expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything())
+
+    fireEvent.change(dose, { target: { value: '0.1' } })
+    fireEvent.change(yieldSlider, { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect(await screen.findByRole('heading', { name: '浓缩', level: 1 })).toBeTruthy()
+    expect((client.readDrinks() as DrinkStore).coverFlow[0]).toMatchObject({ doseGrams: 0.1, yieldGrams: 0 })
+  })
+  it('编辑未触碰标签时保留原标签数组，明确编辑后才按分隔符重新解析', async () => {
+    const client = fakeClient()
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
+    const original = {
+      ...DEFAULT_DRINK_STORE.coverFlow[0],
+      translations: {
+        ...DEFAULT_DRINK_STORE.coverFlow[0].translations,
+        zh: { ...DEFAULT_DRINK_STORE.coverFlow[0].translations.zh, tags: ['柑橘, 花香', '小杯'] },
+      },
+    }
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [original, ...DEFAULT_DRINK_STORE.coverFlow.slice(1)],
+    })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '编辑浓缩' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '晚间浓缩' } })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    await screen.findByRole('button', { name: /Default/ })
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect(await screen.findByRole('heading', { name: '晚间浓缩', level: 1 })).toBeTruthy()
+    expect((client.readDrinks() as DrinkStore).coverFlow[0].translations.zh?.tags).toEqual(['柑橘, 花香', '小杯'])
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑晚间浓缩' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    fireEvent.change(screen.getByLabelText('标签'), { target: { value: '明亮, 花香、小杯' } })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect(await screen.findByRole('heading', { name: '晚间浓缩', level: 1 })).toBeTruthy()
+    expect((client.readDrinks() as DrinkStore).coverFlow[0].translations.zh?.tags).toEqual(['明亮', '花香', '小杯'])
+  })
+  it('无关编辑不会丢弃非自定义粉碗上已有的 basketNote', async () => {
+    const client = fakeClient()
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        { ...DEFAULT_DRINK_STORE.coverFlow[0], basket: 'standard' as const, basketNote: '18g 精密粉碗（旧备注）' },
+        ...DEFAULT_DRINK_STORE.coverFlow.slice(1),
+      ],
+    })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '编辑浓缩' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '保留备注' } })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    await screen.findByRole('button', { name: /Default/ })
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect(await screen.findByRole('heading', { name: '保留备注', level: 1 })).toBeTruthy()
+    expect((client.readDrinks() as DrinkStore).coverFlow[0]).toMatchObject({
+      basket: 'standard',
+      basketNote: '18g 精密粉碗（旧备注）',
+    })
+  })
   it('推荐萃取时间默认未设置，开启后可用双滑杆及加减按钮调整并保存', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '日常浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '适合每天饮用。' } })
@@ -1478,7 +1585,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('关闭推荐萃取时间会清除草稿，重新开启恢复 20–40 且不保存关闭前的范围', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '日常浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '适合每天饮用。' } })
@@ -1504,7 +1611,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('推荐萃取时间允许暂时调成倒序草稿，但保存时拒绝且不写入 KV', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '日常浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '适合每天饮用。' } })
@@ -1528,7 +1635,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('配方备注作为共享文本保存，主页不显示，重新编辑可回读', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '日常浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '适合每天饮用。' } })
@@ -1705,7 +1812,7 @@ describe('P05 饮品三步向导', () => {
   it('新建保存完整 Drink 到真实 KV，返回主页选中它并由主页同步', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '  早安浓缩  ' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '  柔和一点，适合慢慢喝。  ' } })
@@ -1761,7 +1868,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('新建名称与库内饮品重复时拒绝保存并返回第一步', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setDrinks({
       ...DEFAULT_DRINK_STORE,
       library: [{
@@ -1785,7 +1892,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('已有多语言饮品编辑时自动开启，关闭后保存只保留默认语言内容', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -1935,9 +2042,100 @@ describe('P05 饮品三步向导', () => {
       context: expect.objectContaining({ extras: { 'easy-mode': expect.objectContaining({ drinkId: 'espresso', profileId: custom.id }) } }),
     })))
   })
+  it('编辑绑定非排序首条曲线的饮品时，不点曲线直接保存也保留原绑定', async () => {
+    const client = fakeClient()
+    const original: ProfileRecord = {
+      ...appProfileFixture,
+      id: 'profile:00000000000000000002',
+      profile: { ...appProfileFixture.profile, title: 'Night profile' },
+    }
+    client.getProfiles.mockResolvedValue([appProfileFixture, original])
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        { ...DEFAULT_DRINK_STORE.coverFlow[0], profileId: original.id },
+        ...DEFAULT_DRINK_STORE.coverFlow.slice(1),
+      ],
+    })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '编辑浓缩' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '晚间浓缩' } })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+
+    expect((await screen.findByRole('button', { name: /Night profile/ })).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /Adaptive v2/ }).getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect(await screen.findByRole('heading', { name: '晚间浓缩', level: 1 })).toBeTruthy()
+    const saved = client.readDrinks() as DrinkStore
+    expect(saved.coverFlow[0]?.profileId).toBe(original.id)
+    expect(saved.coverFlow[0]?.translations.zh?.name).toBe('晚间浓缩')
+  })
+  it('主页发现饮品曲线失效时可直达第 3 步，必须显式绑定后才能保存', async () => {
+    const client = fakeClient()
+    const missingId = 'profile:00000000000000000099'
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        { ...DEFAULT_DRINK_STORE.coverFlow[0], profileId: missingId },
+        ...DEFAULT_DRINK_STORE.coverFlow.slice(1),
+      ],
+    })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+
+    const dialog = await screen.findByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })
+    expect(within(dialog).getByText('点击萃取按钮时，可能是上一款曲线')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '立即绑定' }))
+
+    expect(await screen.findByRole('heading', { name: '编辑饮品', level: 1 })).toBeTruthy()
+    expect(screen.getByText('3 / 3')).toBeTruthy()
+    expect(screen.queryByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Adaptive v2/ }).getAttribute('aria-pressed')).toBe('false')
+    expect((screen.getByRole('button', { name: '保存饮品' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((client.readDrinks() as DrinkStore).coverFlow[0]?.profileId).toBe(missingId)
+
+    fireEvent.click(screen.getByRole('button', { name: /Adaptive v2/ }))
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect(await screen.findByRole('heading', { name: '浓缩', level: 1 })).toBeTruthy()
+    expect((client.readDrinks() as DrinkStore).coverFlow[0]?.profileId).toBe(appProfileFixture.id)
+    expect(screen.queryByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })).toBeNull()
+  })
+  it('编辑页发现曲线失效时提示绑定，暂不改选也不能静默保存', async () => {
+    const client = fakeClient()
+    const missingId = 'profile:00000000000000000099'
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        { ...DEFAULT_DRINK_STORE.coverFlow[0], profileId: missingId },
+        ...DEFAULT_DRINK_STORE.coverFlow.slice(1),
+      ],
+    })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    const homeDialog = await screen.findByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })
+    fireEvent.click(within(homeDialog).getByRole('button', { name: '暂不' }))
+    fireEvent.click(screen.getByRole('button', { name: '编辑浓缩' }))
+
+    const editDialog = await screen.findByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })
+    fireEvent.click(within(editDialog).getByRole('button', { name: '暂不' }))
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '尚未绑定曲线' } })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    await screen.findByRole('button', { name: /Adaptive v2/ })
+
+    expect((screen.getByRole('button', { name: '保存饮品' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((client.readDrinks() as DrinkStore).coverFlow[0]?.profileId).toBe(missingId)
+    expect((client.readDrinks() as DrinkStore).coverFlow[0]?.translations.zh?.name).toBe('浓缩')
+  })
   it('编辑当前饮品且未改名时，不被旧数据中的同名记录阻止保存', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setDrinks({
       ...DEFAULT_DRINK_STORE,
       library: [{ ...DEFAULT_DRINK_STORE.coverFlow[0], id: 'legacy-duplicate' }],
@@ -1960,7 +2158,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('编辑当前饮品改成其他饮品的名称时仍拒绝保存', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -1978,7 +2176,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('另存为进入副本草稿：不写 KV、回到第 1 步并给所有语言名称加本地化后缀', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2000,7 +2198,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('副本名与库内饮品冲突时自动编号，三语各自编号', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setDrinks({
       ...DEFAULT_DRINK_STORE,
       coverFlow: [
@@ -2036,7 +2234,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('取消另存为回到原编辑草稿且不产生任何写入', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2061,7 +2259,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('副本保存时重新读取饮品库并跨全部语言查重，冲突时明确提示不写 KV', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setDrinks(DEFAULT_DRINK_STORE)
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
@@ -2087,7 +2285,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('保存副本写入新 id、保留原饮品，显示成功提示后回主页选中副本并同步 Workflow', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2116,7 +2314,7 @@ describe('P05 饮品三步向导', () => {
         en: expect.objectContaining({ name: 'Espresso (Copy)' }),
       }),
       image: './images/espresso.webp',
-      profileId: appProfileFixture.id,
+      profileId: defaultHomeProfileFixture.id,
     }))
     expect(await screen.findByText('已保存副本，原饮品未修改。')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: '浓缩（副本）', level: 1 })).toBeNull()
@@ -2128,7 +2326,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('保存副本在飞与成功提示期间禁止返回、步骤切换和重复提交', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2159,7 +2357,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('删除饮品在飞期间同样禁止返回与步骤切换', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2181,7 +2379,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('整理页来源保存副本后返回整理页、定位副本且不同步 Workflow', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     const scrollIntoView = vi.fn()
     const originalScrollIntoView = Element.prototype.scrollIntoView
@@ -2228,7 +2426,7 @@ describe('P05 饮品三步向导', () => {
     expect(await screen.findByText('暂无可用曲线')).toBeTruthy()
     expect((screen.getByRole('button', { name: '保存饮品' }) as HTMLButtonElement).disabled).toBe(true)
 
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     fireEvent.click(screen.getByRole('button', { name: '重新读取' }))
     await screen.findByRole('button', { name: /Adaptive v2/ })
     fireEvent.change(screen.getByRole('searchbox', { name: '搜索曲线' }), { target: { value: '不存在' } })
@@ -2239,7 +2437,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('保存写 KV 失败时留在向导显示错误，重试成功才回主页', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '早安浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '有效的介绍。' } })
@@ -2261,7 +2459,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('保存期间禁用保存按钮，重复点击不会重复写 KV', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '早安浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '有效的介绍。' } })
@@ -2287,7 +2485,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('机器接管时隐藏向导，返回后保留当前步骤和全部草稿', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '萃取时的草稿' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '不能丢失的介绍' } })
@@ -2310,7 +2508,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('保存前重新校验名称和标签边界，修正后才能写入', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '早安浓缩' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '有效的介绍。' } })
@@ -2343,7 +2541,7 @@ describe('P05 饮品三步向导', () => {
   })
   it('离开向导后，晚到的保存读取不会继续写入或触发跳转', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '不应晚到的保存' } })
     fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '有效的介绍。' } })
@@ -2368,7 +2566,7 @@ describe('P05 饮品三步向导', () => {
 
 describe('P05 饮品分享', () => {
   async function openEditWizardAtStep3(client: ReturnType<typeof fakeClient>) {
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2379,7 +2577,7 @@ describe('P05 饮品分享', () => {
   }
 
   async function openNewWizardForShare(client: ReturnType<typeof fakeClient>) {
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2442,7 +2640,7 @@ describe('P05 饮品分享', () => {
     expect(drink.profileId).toBeUndefined()
     expect((drink.translations as Record<string, { name?: string }>).zh?.name).toBe('浓缩')
     expect(drink.doseGrams).toBe(18)
-    expect((share.profile as Record<string, unknown>).title).toBe('Adaptive v2')
+    expect((share.profile as Record<string, unknown>).title).toBe('Default')
     expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything())
 
     expect(await within(dialog).findByText('已打开系统浏览器，请在浏览器中完成下载。')).toBeTruthy()
@@ -2592,7 +2790,7 @@ describe('P05 饮品分享', () => {
     expect(snapshot!.pageBackground).toBe(DEFAULT_DRINK_STORE.coverFlow[0].themeColor)
     const share = JSON.parse(snapshot!.payload) as { format: string; profile: { title: string }; drink: { translations: { zh: { name: string } } } }
     expect(share.format).toBe('easy-mode-drink')
-    expect(share.profile.title).toBe('Adaptive v2')
+    expect(share.profile.title).toBe('Default')
     expect(share.drink.translations.zh.name).toBe('浓缩')
     expect(client.openExternal).not.toHaveBeenCalled()
 
@@ -2742,7 +2940,7 @@ describe('P05 饮品导入', () => {
 
   it('新建向导第一步导入分享文件后停留在当前步骤并解锁步骤直达', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -2844,6 +3042,46 @@ describe('P05 饮品导入', () => {
     expect(client.createProfile).not.toHaveBeenCalled()
   })
 
+  it('本机导入先于曲线加载完成时，加载后复用已有同名曲线而不重复创建', async () => {
+    const client = fakeClient()
+    let resolveWizardProfiles!: (records: ProfileRecord[]) => void
+    const wizardProfiles = new Promise<ProfileRecord[]>((resolve) => { resolveWizardProfiles = resolve })
+    client.getProfiles
+      .mockResolvedValueOnce([defaultHomeProfileFixture])
+      .mockReturnValueOnce(wizardProfiles)
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '整理饮品' }))
+    await screen.findByRole('article', { name: '浓缩，当前位置 1' })
+    fireEvent.click(screen.getByRole('button', { name: '添加饮品' }))
+    await screen.findByRole('heading', { name: '新建饮品', level: 1 })
+
+    openLocalImport()
+    pickShareFile(sharedDrinkFile({ name: '远方浓缩', title: 'Adaptive v2' }))
+    const firstProfile: ProfileRecord = {
+      ...appProfileFixture,
+      id: 'profile:00000000000000000012',
+      profile: { ...appProfileFixture.profile, title: 'A First Profile' },
+    }
+    await act(async () => {
+      resolveWizardProfiles([firstProfile, defaultHomeProfileFixture, appProfileFixture])
+      await wizardProfiles
+    })
+
+    expect(await screen.findByText(/已导入饮品内容，并使用本机同名曲线「Adaptive v2」/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    expect((screen.getByRole('button', { name: /Adaptive v2/ }) as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+    await waitFor(() => expect(client.setStore).toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything()))
+
+    const store = client.readDrinks() as DrinkStore
+    const added = store.coverFlow[store.coverFlow.length - 1]
+    expect(added.translations.zh?.name).toBe('远方浓缩')
+    expect(added.profileId).toBe(appProfileFixture.id)
+    expect(client.createProfile).not.toHaveBeenCalled()
+  })
+
   it('损坏 JSON、错误格式与不支持版本分别给出明确提示，草稿保持不变', async () => {
     const client = fakeClient()
     await openNewWizardForImport(client)
@@ -2924,7 +3162,7 @@ describe('P05 饮品导入', () => {
 
 describe('P05 向导分享导入入口', () => {
   async function openNewWizardStep1(client: ReturnType<typeof fakeClient>) {
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -3007,6 +3245,19 @@ describe('P05 手机录入', () => {
     return screen.findByRole('dialog', { name: '手机录入' })
   }
 
+  async function openEditPhoneEntryDialog(client: ReturnType<typeof fakeClient>) {
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
+    client.getSkinServerStatus.mockResolvedValue({ serving: true, port: 24800 })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '编辑浓缩' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    fireEvent.click(screen.getByRole('button', { name: '手机录入' }))
+    return screen.findByRole('dialog', { name: '手机录入' })
+  }
+
   it('发起手机录入：写入 2 小时 open 会话并显示二维码，initial 预填当前草稿', async () => {
     const client = fakeClient()
     const dialog = await openPhoneEntryDialog(client)
@@ -3062,9 +3313,94 @@ describe('P05 手机录入', () => {
     expect(added.profileId).toBe(appProfileFixture.id)
   })
 
+  it('手机仅修改文字时保留当前图片、手动颜色和原自动配色', async () => {
+    const client = fakeClient()
+    client.setDrinks({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [{
+        ...DEFAULT_DRINK_STORE.coverFlow[0],
+        themeColor: '#102030',
+        accentColor: '#405060',
+        automaticThemeColor: '#112131',
+        automaticAccentColor: '#415161',
+      }, ...DEFAULT_DRINK_STORE.coverFlow.slice(1)],
+    })
+    await openEditPhoneEntryDialog(client)
+    await waitFor(() => expect(parsePhoneEntrySession(client.readPhoneEntry())).not.toBeNull())
+    const session = parsePhoneEntrySession(client.readPhoneEntry())!
+    const initial = session.initial!
+    const draft = {
+      ...initial,
+      drink: {
+        ...initial.drink,
+        translations: {
+          ...initial.drink.translations,
+          zh: { ...initial.drink.translations.zh!, name: '手机仅修改文字' },
+        },
+      },
+    }
+
+    await act(async () => {
+      await client.setStore('easy-mode', 'phoneEntry', { ...session, status: 'submitted', draft })
+    })
+    expect(await screen.findByText('已收到手机填写的草稿，确认后请保存。', {}, { timeout: 4500 })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+    await waitFor(() => expect(client.setStore).toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything()))
+
+    const saved = (client.readDrinks() as DrinkStore).coverFlow[0]
+    expect(saved.translations.zh?.name).toBe('手机仅修改文字')
+    expect(saved.image).toBe('./images/espresso.webp')
+    expect(saved.themeColor).toBe('#102030')
+    expect(saved.accentColor).toBe('#405060')
+    expect(saved.automaticThemeColor).toBe('#112131')
+    expect(saved.automaticAccentColor).toBe('#415161')
+  })
+
+  it('手机回传先于曲线加载完成时，加载后仍选择回传曲线而非默认首项', async () => {
+    const client = fakeClient()
+    let resolveWizardProfiles!: (records: ProfileRecord[]) => void
+    const wizardProfiles = new Promise<ProfileRecord[]>((resolve) => { resolveWizardProfiles = resolve })
+    client.getProfiles
+      .mockResolvedValueOnce([defaultHomeProfileFixture])
+      .mockReturnValueOnce(wizardProfiles)
+    client.getSkinServerStatus.mockResolvedValue({ serving: true, port: 24800 })
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '整理饮品' }))
+    await screen.findByRole('article', { name: '浓缩，当前位置 1' })
+    fireEvent.click(screen.getByRole('button', { name: '添加饮品' }))
+    await screen.findByRole('heading', { name: '新建饮品', level: 1 })
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '临时饮品' } })
+    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '临时介绍。' } })
+
+    fireEvent.click(screen.getByRole('button', { name: '手机录入' }))
+    await screen.findByRole('dialog', { name: '手机录入' })
+    await waitFor(() => expect(parsePhoneEntrySession(client.readPhoneEntry())).not.toBeNull())
+    const session = parsePhoneEntrySession(client.readPhoneEntry())!
+    await act(async () => {
+      await client.setStore('easy-mode', 'phoneEntry', { ...session, status: 'submitted', draft: phoneDraft() })
+    })
+    expect(await screen.findByText('已收到手机填写的草稿，确认后请保存。', {}, { timeout: 4500 })).toBeTruthy()
+
+    const firstProfile: ProfileRecord = {
+      ...appProfileFixture,
+      id: 'profile:00000000000000000012',
+      profile: { ...appProfileFixture.profile, title: 'A First Profile' },
+    }
+    await act(async () => {
+      resolveWizardProfiles([firstProfile, defaultHomeProfileFixture, appProfileFixture])
+      await wizardProfiles
+    })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    const selected = await screen.findByRole('button', { name: /Adaptive v2/ })
+    await waitFor(() => expect(selected.getAttribute('aria-pressed')).toBe('true'))
+    expect((screen.getByRole('button', { name: /A First Profile/ }) as HTMLButtonElement).getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('新建向导第一步手机录入应用草稿后停留在当前步骤并解锁步骤直达', async () => {
     const client = fakeClient()
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     client.getSkinServerStatus.mockResolvedValue({ serving: true, port: 24800 })
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
     await renderApp(client)
@@ -3119,7 +3455,7 @@ describe('P05 手机录入', () => {
 describe('P06 自由创作', () => {
   async function openFree(client: ReturnType<typeof fakeClient>, records: ProfileRecord[] = [appProfileFixture]) {
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
-    client.getProfiles.mockResolvedValueOnce([defaultHomeProfileFixture]).mockResolvedValue(records)
+    client.getProfiles.mockResolvedValueOnce([defaultHomeProfileFixture, ...records]).mockResolvedValue(records)
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
     await waitFor(() => expect(client.putWorkflow).toHaveBeenCalledTimes(1), { timeout: 1500 })
@@ -6563,7 +6899,7 @@ describe('首启引导', () => {
   it('萃取接管显示最新同状态遥测，手动停止后显示结果并保留来源页与当前饮品', async () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
-    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await renderApp(client)
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
     fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))

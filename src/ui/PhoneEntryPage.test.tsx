@@ -197,6 +197,105 @@ describe('PhoneEntryPage', () => {
     expect(screen.queryByLabelText('饮品名称')).toBeNull()
   })
 
+  it('不显示烘焙度控件，未更换素材时保留旧烘焙度、粉碗备注与手动颜色', async () => {
+    const initial = initialDraft()
+    initial.drink = {
+      ...initial.drink,
+      roastLevel: 'extra-dark',
+      basket: 'standard',
+      basketNote: '18g 精密粉碗（旧备注）',
+      manualColors: { themeColor: '#102030', accentColor: '#405060' },
+    }
+    const client = fakeClient({
+      session: buildPhoneEntrySession({ token: 'tok-1', now: Date.now(), initial }),
+    })
+    await renderPage(client)
+    await screen.findByLabelText('饮品名称')
+
+    expect(screen.queryByLabelText('烘焙度')).toBeNull()
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '只修改名称' } })
+    fireEvent.click(screen.getByRole('button', { name: '传回平板' }))
+
+    await screen.findByText('已传回平板，请在平板上确认并保存。')
+    const written = parsePhoneEntrySession(client.setStore.mock.calls[0][2])
+    expect(written!.draft?.drink.roastLevel).toBe('extra-dark')
+    expect(written!.draft?.drink.basketNote).toBe('18g 精密粉碗（旧备注）')
+    expect(written!.draft?.drink.manualColors).toEqual({ themeColor: '#102030', accentColor: '#405060' })
+  })
+
+  it('手机未编辑标签时保留原数组，明确编辑后才重新解析', async () => {
+    const initial = initialDraft()
+    initial.drink = {
+      ...initial.drink,
+      translations: { zh: { name: '临时饮品', description: '临时介绍。', tags: ['柑橘, 花香', '小杯'] } },
+    }
+    const client = fakeClient({
+      session: buildPhoneEntrySession({ token: 'tok-1', now: Date.now(), initial }),
+    })
+    await renderPage(client)
+    fireEvent.change(await screen.findByLabelText('饮品名称'), { target: { value: '只修改名称' } })
+    fireEvent.click(screen.getByRole('button', { name: '传回平板' }))
+
+    await screen.findByText('已传回平板，请在平板上确认并保存。')
+    const unchanged = parsePhoneEntrySession(client.setStore.mock.calls[0][2])
+    expect(unchanged!.draft?.drink.translations.zh?.tags).toEqual(['柑橘, 花香', '小杯'])
+
+    cleanup()
+    const editedClient = fakeClient({
+      session: buildPhoneEntrySession({ token: 'tok-1', now: Date.now(), initial }),
+    })
+    await renderPage(editedClient)
+    fireEvent.change(await screen.findByLabelText('标签'), { target: { value: '明亮, 花香、小杯' } })
+    fireEvent.click(screen.getByRole('button', { name: '传回平板' }))
+
+    await screen.findByText('已传回平板，请在平板上确认并保存。')
+    const edited = parsePhoneEntrySession(editedClient.setStore.mock.calls[0][2])
+    expect(edited!.draft?.drink.translations.zh?.tags).toEqual(['明亮', '花香', '小杯'])
+  })
+
+  it('明确更换内置图标时不沿用旧手动颜色', async () => {
+    const initial = initialDraft()
+    initial.drink = {
+      ...initial.drink,
+      manualColors: { themeColor: '#102030', accentColor: '#405060' },
+    }
+    const client = fakeClient({
+      session: buildPhoneEntrySession({ token: 'tok-1', now: Date.now(), initial }),
+    })
+    await renderPage(client)
+
+    fireEvent.click(await screen.findByRole('radio', { name: '珍珠奶茶' }))
+    fireEvent.click(screen.getByRole('button', { name: '传回平板' }))
+
+    await screen.findByText('已传回平板，请在平板上确认并保存。')
+    const written = parsePhoneEntrySession(client.setStore.mock.calls[0][2])
+    expect(written!.draft?.drink.icon).toBe('leaf')
+    expect(written!.draft?.drink.manualColors).toBeUndefined()
+  })
+
+  it('明确上传新图片时不沿用旧手动颜色', async () => {
+    const initial = initialDraft()
+    initial.drink = {
+      ...initial.drink,
+      manualColors: { themeColor: '#102030', accentColor: '#405060' },
+    }
+    const client = fakeClient({
+      session: buildPhoneEntrySession({ token: 'tok-1', now: Date.now(), initial }),
+    })
+    await renderPage(client)
+
+    fireEvent.change(await screen.findByLabelText('上传图片'), {
+      target: { files: [new File(['png'], 'cup.png', { type: 'image/png' })] },
+    })
+    await screen.findByText('已选择图片')
+    fireEvent.click(screen.getByRole('button', { name: '传回平板' }))
+
+    await screen.findByText('已传回平板，请在平板上确认并保存。')
+    const written = parsePhoneEntrySession(client.setStore.mock.calls[0][2])
+    expect(written!.draft?.image).toBe(phoneImage)
+    expect(written!.draft?.drink.manualColors).toBeUndefined()
+  })
+
   it('提交时会话已被平板关闭则显示失效', async () => {
     const slot: SessionSlot = { session: openSession() }
     const client = fakeClient(slot)

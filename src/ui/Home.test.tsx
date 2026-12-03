@@ -85,8 +85,12 @@ function fakeClient(snapshot: Promise<MachineStateSnapshot>) {
   }
 }
 
-async function renderHome(client: ReturnType<typeof fakeClient>, props: Partial<Parameters<typeof Home>[0]> = {}) {
-  const i18n = await initI18n('zh')
+async function renderHome(
+  client: ReturnType<typeof fakeClient>,
+  props: Partial<Parameters<typeof Home>[0]> = {},
+  language: 'zh' | 'zh-Hant' | 'en' = 'zh',
+) {
+  const i18n = await initI18n(language)
   return render(
     <I18nextProvider i18n={i18n}>
       <Home client={client} onNavigate={() => {}} {...props} />
@@ -95,6 +99,25 @@ async function renderHome(client: ReturnType<typeof fakeClient>, props: Partial<
 }
 
 describe('Home 封面流', () => {
+  it.each([
+    ['zh', '“万金油”曲线'],
+    ['en', 'I got your back'],
+  ] as const)('主页官方曲线在 %s 界面复用译名', async (language, expectedTitle) => {
+    const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
+    const official: ProfileRecord = {
+      ...profileFixture('profile:00000000000000000001', 'I got your back', 'I_got_your_back.json'),
+      isDefault: true,
+    }
+    client.getProfiles.mockResolvedValue([official, ...profileFixtures.slice(1)])
+    client.getStore.mockImplementation((_namespace, key) => Promise.resolve(key === 'drinks' ? {
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [{ ...DEFAULT_DRINK_STORE.coverFlow[0], profileId: official.id }, ...DEFAULT_DRINK_STORE.coverFlow.slice(1)],
+    } : null))
+    await renderHome(client, {}, language)
+
+    expect(await screen.findByText(expectedTitle)).toBeTruthy()
+  })
+
   it('停稳防抖后才同步真实 Profile 与饮品身份，成功后提示按实体萃取按钮', async () => {
     vi.useFakeTimers()
     const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
@@ -732,12 +755,22 @@ describe('Home 封面流', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
     await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await act(async () => {
       vi.advanceTimersByTime(350)
       await Promise.resolve()
     })
     expect(client.putWorkflow).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
     await act(async () => {
       vi.advanceTimersByTime(350)
       await Promise.resolve()
@@ -1159,6 +1192,35 @@ describe('Home 封面流', () => {
     expect(screen.getByText('咖啡机已同步')).toBeTruthy()
   })
 
+  it('滑动到缺曲线饮品时重新核实并提示，暂不后离开再回来会重新提示', async () => {
+    const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
+    const missingId = 'profile:00000000000000000099'
+    const store = {
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        DEFAULT_DRINK_STORE.coverFlow[0],
+        { ...DEFAULT_DRINK_STORE.coverFlow[1], profileId: missingId },
+        DEFAULT_DRINK_STORE.coverFlow[2],
+      ],
+    }
+    client.getStore.mockImplementation((_namespace: string, key: string) => Promise.resolve(key === 'drinks' ? store : null))
+    await renderHome(client, { onEditDrink: vi.fn() })
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    expect(client.getProfiles).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
+    const dialog = await screen.findByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })
+    expect(within(dialog).getByText('点击萃取按钮时，可能是上一款曲线')).toBeTruthy()
+    await waitFor(() => expect(client.getProfiles).toHaveBeenCalledTimes(2))
+    fireEvent.click(within(dialog).getByRole('button', { name: '暂不' }))
+    expect(screen.queryByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '上一款饮品' }))
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
+    expect(await screen.findByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })).toBeTruthy()
+    expect(store.coverFlow[1]?.profileId).toBe(missingId)
+  })
   it('原生横滑停稳后才切换当前饮品并同步', async () => {
     vi.useFakeTimers()
     const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))

@@ -7,6 +7,7 @@ import { DEFAULT_DRINK_STORE, parseDrinkStore, resolveDrinkContent, type Drink }
 import { WorkflowSyncController, type SyncState } from './workflowSync'
 import { ProfileSparkline } from './ProfileSparkline'
 import { profileDuration } from './profileChart'
+import { displayProfileTitle } from './profileDisplay'
 import { GroupHeadHint } from './GroupHeadHint'
 import { drinkThemeStyle } from './drinkTheme'
 import { DrinkArtwork } from './DrinkArtwork'
@@ -17,6 +18,7 @@ import { MetricTile } from './MetricTile'
 import { PROFILE_FIELD_LIMITS } from '../decaid/profile'
 import { TemporaryParameterControls, type TemporaryParameterField } from './TemporaryParameterControls'
 import { ScaleReminderDialog } from './ScaleReminderDialog'
+import { MissingProfileDialog } from './MissingProfileDialog'
 import {
   DEFAULT_SCALE_REMINDER_SETTINGS,
   SCALE_REMINDER_STORE_KEY,
@@ -57,7 +59,7 @@ export type HomeNavigationPage =
 interface HomeProps {
   client: HomeClient
   onNavigate: (page: HomeNavigationPage) => void
-  onEditDrink?: (drink: Drink) => void
+  onEditDrink?: (drink: Drink, options?: { initialStep?: 1 | 3 }) => void
   onActiveDrinkChange?: (drink: Drink) => void
   focusDrinkId?: string | null
   onFocusDrinkHandled?: () => void
@@ -146,6 +148,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
   const [profilesLoaded, setProfilesLoaded] = useState(false)
   const [profilesError, setProfilesError] = useState(false)
   const [profileLoadNonce, setProfileLoadNonce] = useState(0)
+  const [missingProfileDismissed, setMissingProfileDismissed] = useState(false)
   const [syncState, setSyncState] = useState<SyncState>('syncing')
   const [syncNonce, setSyncNonce] = useState(0)
   const [activeParameter, setActiveParameter] = useState<TemporaryParameterField | null>(null)
@@ -242,10 +245,11 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
     return () => {
       alive = false
     }
-  }, [client, profileLoadNonce])
+  }, [client, profileLoadNonce, currentIndex])
 
   const currentDrink = drinks[currentIndex]
   const currentProfile = currentDrink ? resolveProfile(profiles, currentDrink.profileId) : undefined
+  const missingProfile = Boolean(currentDrink && profilesLoaded && !profilesError && !currentProfile)
   const currentName = currentDrink ? resolveDrinkContent(currentDrink, i18n.language).name : ''
   const currentDraft = currentDrink && temporaryDraft?.drinkId === currentDrink.id ? temporaryDraft : null
 
@@ -253,6 +257,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
     restoreParameterFocus.current = false
     setActiveParameter(null)
     setTemporaryDraft(null)
+    setMissingProfileDismissed(false)
   }, [currentDrink?.id])
 
   useEffect(() => {
@@ -785,7 +790,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                       <div className="profile-preview">
                         <ProfileSparkline profile={currentProfile.profile} color={currentDrink.accentColor} />
                         <div>
-                          <strong>{currentProfile.profile.title}</strong>
+                          <strong>{displayProfileTitle(currentProfile, i18n.language)}</strong>
                           <small className="profile-duration">
                             {t('home.curveDuration', {
                               count: currentProfile.profile.steps.length,
@@ -840,9 +845,13 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
           />
         </nav>
       </footer>
-      {reminderView.visible && !extractionVisible && (
+      {reminderView.visible && !extractionVisible && !missingProfile && (
         <ScaleReminderDialog view={reminderView} busy={reminderReconnecting} onReconnectAll={() => { void reconnectAllScales() }} onIgnore={ignoreScaleReminder} />
       )}
+      {currentDrink && missingProfile && !missingProfileDismissed && !extractionVisible && <MissingProfileDialog
+        onBind={() => onEditDrink?.(currentDrink, { initialStep: 3 })}
+        onDismiss={() => setMissingProfileDismissed(true)}
+      />}
     </div>
   )
 }

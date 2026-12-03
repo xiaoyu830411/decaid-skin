@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type {
   MachineSnapshotStatus,
   MachineStateSnapshot,
+  ProfileRecord,
   ScaleConnectionStatus,
   ScaleSnapshot,
   ShotStateEvent,
@@ -24,10 +25,12 @@ import { StatusBar } from './StatusBar'
 import { MetricTile } from './MetricTile'
 import { StageReportDialog } from './StageReportDialog'
 import { BackButton } from './BackButton'
+import { displayProfileTitle } from './profileDisplay'
 import type { StageReportMeasurement } from '../shots/stageReport'
 
 export interface ExtractionClient extends HistoryShareClient {
   getWorkflow(): Promise<WorkflowSnapshot>
+  getProfiles(): Promise<ProfileRecord[]>
   getShot(id: string): Promise<ShotDetail>
   setMachineState(state: WritableMachineState): Promise<void>
   subscribeShotState(listener: (event: ShotStateEvent) => void): () => void
@@ -94,8 +97,9 @@ function liveReportMeasurements(
 }
 
 export function ExtractionPage({ client, snapshot, connection, returnLabel, sourceLabel, onReturn, themeColor, accentColor }: ExtractionPageProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [workflow, setWorkflow] = useState<WorkflowSnapshot | null>(null)
+  const [profiles, setProfiles] = useState<ProfileRecord[]>([])
   const [loadError, setLoadError] = useState(false)
   const [scale, setScale] = useState<ScaleSnapshot | null>(null)
   const [scaleFrames, setScaleFrames] = useState<ScaleSnapshot[]>([])
@@ -127,6 +131,17 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
         substate: snapshot.substate,
       })
       if (alive) setLoadError(true)
+    })
+    return () => { alive = false }
+  }, [client])
+
+  useEffect(() => {
+    let alive = true
+    void client.getProfiles().then((records) => {
+      if (alive) setProfiles(records)
+    }).catch((error: unknown) => {
+      // 译名读取失败不阻断实时萃取，保留 Workflow 原始曲线名。
+      log.error('load extraction profile titles failed', { error: String(error) })
     })
     return () => { alive = false }
   }, [client])
@@ -378,6 +393,13 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
     return () => { shareRequest.current += 1 }
   }, [finished, shotTiming.shotId])
 
+  const officialWorkflowProfile = workflow
+    ? profiles.find((record) => record.isDefault && record.profile.title === workflow.profile.title)
+    : undefined
+  const workflowProfileTitle = officialWorkflowProfile
+    ? displayProfileTitle(officialWorkflowProfile, i18n.language)
+    : workflow?.profile.title
+
   if (snapshot.state === 'needsWater' || snapshot.state === 'error') {
     const needsWater = snapshot.state === 'needsWater'
     return (
@@ -441,7 +463,7 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
               </span>
             </div>
           </div>
-          <span>{sourceLabel ?? workflow?.profile.title ?? '--'}</span>
+          <span>{sourceLabel ?? workflowProfileTitle ?? '--'}</span>
           {(snapshot.state === 'preheating' || snapshot.substate === 'preparingForShot') && (
             <p className="extraction-state-hint">{t('extraction.preheatingHint')}</p>
           )}

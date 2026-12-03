@@ -4,11 +4,9 @@ import { createLogger } from '../logging/logger'
 import type { ProfileRecord } from '../decaid/client'
 import {
   BUILT_IN_DRINK_ICONS,
-  ROAST_LEVELS,
   parseShareableDrink,
   type Basket,
   type BuiltInDrinkIcon,
-  type RoastLevel,
 } from '../drinks/model'
 import { isShareSessionExpired, parsePhoneEntrySession, type PhoneEntryDraft, type PhoneEntrySession } from '../drinks/shareSession'
 import { guessLanguage, type LanguageCode } from '../i18n/languageStore'
@@ -49,6 +47,7 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [tags, setTags] = useState('')
+  const [tagsEdited, setTagsEdited] = useState(false)
   const [dose, setDose] = useState('18')
   const [yieldValue, setYieldValue] = useState('36')
   const [temperature, setTemperature] = useState('93')
@@ -57,7 +56,6 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
   const [notes, setNotes] = useState('')
   const [basket, setBasket] = useState<Basket>('standard')
   const [basketNote, setBasketNote] = useState('')
-  const [roastLevel, setRoastLevel] = useState<RoastLevel>('medium')
   const [icon, setIcon] = useState<BuiltInDrinkIcon>('coffee')
   const [profileId, setProfileId] = useState('')
   const [uploadedImage, setUploadedImage] = useState('')
@@ -97,6 +95,7 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
         setName(initialTranslation?.name ?? '')
         setDescription(initialTranslation?.description ?? '')
         setTags((initialTranslation?.tags ?? []).join('、'))
+        setTagsEdited(false)
         setDose((initial?.drink.doseGrams ?? 18).toString())
         setYieldValue((initial?.drink.yieldGrams ?? 36).toString())
         setTemperature((initial?.drink.temperatureC ?? 93).toString())
@@ -105,7 +104,6 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
         setNotes(initial?.drink.recipeNotes ?? '')
         setBasket(initial?.drink.basket ?? 'standard')
         setBasketNote(initial?.drink.basketNote ?? '')
-        setRoastLevel(initial?.drink.roastLevel ?? 'medium')
         setIcon(initial?.drink.icon ?? 'coffee')
         setProfileId(initial?.profileId && profiles.some((record) => record.id === initial.profileId) ? initial.profileId : '')
         setUploadedImage(initial?.image ?? '')
@@ -152,8 +150,11 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
       setFormError(t('phoneEntryPage.descriptionRequired'))
       return
     }
-    const parsedTags = parseTagInput(tags)
-    if (!isTagListValid(parsedTags)) {
+    // 原数组可能已在单个标签内含逗号；只有显式编辑文本才重新拆分。
+    const submittedTags = tagsEdited
+      ? parseTagInput(tags)
+      : [...(state.session.initial?.drink.translations[language]?.tags ?? [])]
+    if (!isTagListValid(submittedTags)) {
       setFormError(t('wizard.tagsInvalid'))
       log.warn('phone entry submit rejected', { field: 'tags' })
       return
@@ -177,19 +178,21 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
       return
     }
     const base = state.session.initial?.drink
+    const artworkChanged = icon !== (base?.icon ?? 'coffee')
+      || uploadedImage !== (state.session.initial?.image ?? '')
     const drink = parseShareableDrink({
-      translations: { ...(base?.translations ?? {}), [language]: { name: trimmedName, description: trimmedDescription, tags: parsedTags } },
+      translations: { ...(base?.translations ?? {}), [language]: { name: trimmedName, description: trimmedDescription, tags: submittedTags } },
       defaultLanguage: language,
       doseGrams: doseNumber,
       yieldGrams: yieldNumber,
       temperatureC: temperatureNumber,
       recipeNotes: notes.trim(),
-      roastLevel,
+      roastLevel: base?.roastLevel ?? 'medium',
       ...(recommended ? { recommendedExtractionSeconds: recommended } : {}),
       basket,
-      ...(basket === 'custom' && basketNote.trim() ? { basketNote: basketNote.trim() } : {}),
+      ...(basketNote.trim() ? { basketNote: basketNote.trim() } : {}),
       icon,
-      ...(base?.manualColors ? { manualColors: base.manualColors } : {}),
+      ...(!artworkChanged && base?.manualColors ? { manualColors: base.manualColors } : {}),
     })
     if (!drink) {
       setFormError(t('phoneEntryPage.numberInvalid'))
@@ -202,7 +205,7 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
       ...(profileId ? { profileId } : {}),
     }
     setSubmitting(true)
-    log.info('phone entry submit requested', { name: trimmedName, hasImage: Boolean(uploadedImage), profileId: profileId || null })
+    log.info('phone entry submit requested', { name: trimmedName, hasImage: Boolean(uploadedImage), profileId: profileId || null, artworkChanged })
     try {
       // 写回前重新读会话：平板可能已取消或会话已过期。
       const raw = await client.getStore<unknown>('easy-mode', 'phoneEntry')
@@ -337,7 +340,7 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
             </label>
             <label className="phone-entry-field">
               <span>{t('phoneEntryPage.tags')}</span>
-              <input value={tags} onChange={(event) => setTags(event.target.value)} />
+              <input value={tags} onChange={(event) => { setTags(event.target.value); setTagsEdited(true) }} />
             </label>
             <div className="phone-entry-row">
               <label className="phone-entry-field">
@@ -367,20 +370,12 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
               <span>{t('phoneEntryPage.notes')}</span>
               <textarea value={notes} maxLength={240} rows={2} onChange={(event) => setNotes(event.target.value)} />
             </label>
-            <div className="phone-entry-row">
-              <label className="phone-entry-field">
-                <span>{t('phoneEntryPage.basket')}</span>
-                <select value={basket} onChange={(event) => setBasket(event.target.value as Basket)}>
-                  {BASKET_OPTIONS.map((option) => <option key={option} value={option}>{t(`wizard.baskets.${option}`)}</option>)}
-                </select>
-              </label>
-              <label className="phone-entry-field">
-                <span>{t('phoneEntryPage.roastLevel')}</span>
-                <select value={roastLevel} onChange={(event) => setRoastLevel(event.target.value as RoastLevel)}>
-                  {ROAST_LEVELS.map((level) => <option key={level} value={level}>{t(`wizard.roastLevels.${level}`)}</option>)}
-                </select>
-              </label>
-            </div>
+            <label className="phone-entry-field">
+              <span>{t('phoneEntryPage.basket')}</span>
+              <select value={basket} onChange={(event) => setBasket(event.target.value as Basket)}>
+                {BASKET_OPTIONS.map((option) => <option key={option} value={option}>{t(`wizard.baskets.${option}`)}</option>)}
+              </select>
+            </label>
             {basket === 'custom' && (
               <label className="phone-entry-field">
                 <span>{t('phoneEntryPage.basketNote')}</span>
