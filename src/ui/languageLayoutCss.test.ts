@@ -12,7 +12,7 @@ function declarationsFor(selector: string, source = css): string {
 }
 
 function section(start: string, end: string): string {
-  const startAt = css.lastIndexOf(start)
+  const startAt = css.indexOf(start)
   const endAt = css.indexOf(end, startAt + start.length)
   if (startAt < 0 || endAt < 0) throw new Error(`Missing CSS section: ${start} … ${end}`)
   return css.slice(startAt, endAt)
@@ -79,7 +79,7 @@ describe('语言页与主页顶栏 CSS 源码契约', () => {
     expect(declarationsFor('.lang-badge', compact)).toMatch(/\bright:\s*var\(--home-right-inset\)/)
   })
 
-  it('最窄横屏压缩状态摘要间距和字号，保留全部四项与固定水温数值槽', () => {
+  it('最窄横屏压缩状态摘要间距和字号，并按优先级隐藏热水', () => {
     const narrow = section('@media (max-width: 700px)', '@media (max-height: 430px)')
     expect(declarationsFor('.machine-current-temperature > strong')).toMatch(/\bflex:\s*0 0 58px/)
     expect(declarationsFor('.machine-summary', narrow)).toMatch(/\bgap:\s*4px/)
@@ -90,5 +90,31 @@ describe('语言页与主页顶栏 CSS 源码契约', () => {
     expect(declarationsFor('.machine-water-level', narrow)).toMatch(/\bgap:\s*4px/)
     expect(declarationsFor('.machine-water-level', narrow)).toMatch(/\bpadding-left:\s*6px/)
     expect(declarationsFor('.machine-water-level', narrow)).toMatch(/\bfont-size:\s*10px/)
+    expect(declarationsFor('.machine-hot-water', narrow)).toMatch(/\bdisplay:\s*none/)
+  })
+
+  it('中间宽度先压缩导航，继续变窄时先隐藏蒸气', () => {
+    const medium = section('@media (max-width: 1100px)', '@media (max-height: 760px)')
+    const narrow = section('@media (max-width: 960px)', '@media (max-height: 760px)')
+    expect(declarationsFor('.home-navigation button')).toMatch(/\bwhite-space:\s*nowrap/)
+    expect(declarationsFor('.home-navigation button', medium)).toMatch(/\bpadding:\s*0 8px/)
+    expect(declarationsFor('.home-primary-actions', medium)).toMatch(/\bgap:\s*12px\s*!important/)
+    expect(declarationsFor('.machine-summary', medium)).toMatch(/\bgap:\s*10px/)
+    expect(declarationsFor('.machine-steam', narrow)).toMatch(/\bdisplay:\s*none/)
+  })
+
+  it('饮品标签使用固定三槽或双槽，紧凑横屏继续整体隐藏', () => {
+    const tags = declarationsFor('.drink-tags')
+    expect(tags).toMatch(/\bdisplay:\s*grid/)
+    expect(tags).toMatch(/\bgrid-template-columns:\s*repeat\(3, 60px\)/)
+    expect(tags).toMatch(/\bflex:\s*0 0 192px/)
+    expect(tags).toMatch(/\bheight:\s*30px/)
+    expect(tags).toMatch(/\boverflow:\s*hidden/)
+    expect(declarationsFor('.drink-tags.slots-2')).toMatch(/\bgrid-template-columns:\s*repeat\(2, 60px\)/)
+    expect(declarationsFor('.drink-tags.slots-2')).toMatch(/\bflex:\s*0 0 126px/)
+    expect(declarationsFor('.drink-tags span')).toMatch(/\bwidth:\s*60px/)
+    expect(declarationsFor('.drink-tags span')).toMatch(/\bheight:\s*30px/)
+    expect(declarationsFor('.drink-tags span')).toMatch(/\bwhite-space:\s*nowrap/)
+    expect(declarationsFor('.drink-tags', compact)).toMatch(/\bdisplay:\s*none/)
   })
 })

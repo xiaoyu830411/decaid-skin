@@ -164,12 +164,20 @@ describe('萃取历史详情全屏', () => {
     expect(document.querySelector('.history-list-panel')?.hasAttribute('inert')).toBe(true)
     expect(document.querySelector('.history-shell > .page-header')?.hasAttribute('inert')).toBe(true)
 
+    const exit = within(fullscreen).getByRole('button', { name: '返回' })
+    const headingRow = fullscreen.querySelector('.history-detail-heading-row')
+    expect(headingRow?.children[0]).toBe(exit)
+    expect(headingRow?.children[1]?.classList.contains('history-detail-heading')).toBe(true)
+    expect(exit.classList.contains('history-fullscreen-back')).toBe(true)
+    expect(exit.textContent).toBe('')
+    expect(exit.querySelector('svg')).not.toBeNull()
+    expect(within(fullscreen).queryByRole('button', { name: '恢复查看' })).toBeNull()
+    expect(fullscreen.querySelector('.history-fullscreen-trigger')).toBeNull()
+    expect(document.activeElement).toBe(exit)
+
     fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '查看阶段报告' }))
     fireEvent.keyDown(document, { key: 'Tab' })
-    const exit = screen.getByRole('button', { name: '恢复查看' })
-    expect(exit.textContent).toBe('恢复查看')
-    expect(exit.querySelector('svg')).toBeNull()
     expect(document.activeElement).toBe(exit)
 
     screen.getByRole('button', { name: '查看阶段报告' }).focus()

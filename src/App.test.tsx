@@ -262,6 +262,67 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('英文饮品向导底栏', () => {
+  async function openEnglishNewWizardAtStep3(client: ReturnType<typeof fakeClient>) {
+    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.setOnboarding({ schemaVersion: 1, language: 'en', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: 'Organize drinks' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add drink' }))
+    await screen.findByRole('heading', { name: 'New drink', level: 1 })
+    fireEvent.change(screen.getByLabelText('Drink name'), { target: { value: 'Morning espresso' } })
+    fireEvent.change(screen.getByLabelText('Short introduction'), { target: { value: 'A soft everyday coffee.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByRole('button', { name: /Adaptive v2/ })
+  }
+
+  it('新建页使用短按钮文案，Import 与 Share 弹窗标题同步缩短', async () => {
+    const client = fakeClient()
+    await openEnglishNewWizardAtStep3(client)
+    const footer = document.querySelector('.wizard-footer') as HTMLElement
+
+    expect(within(footer).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Back', 'Import', 'Enter on phone', 'Share', 'Save',
+    ])
+    expect(within(footer).queryByRole('button', { name: 'Delete' })).toBeNull()
+    expect(within(footer).queryByRole('button', { name: 'Copy as' })).toBeNull()
+
+    fireEvent.click(within(footer).getByRole('button', { name: 'Import' }))
+    const importDialog = await screen.findByRole('dialog', { name: 'Import' })
+    fireEvent.click(within(importDialog).getByRole('button', { name: 'Close import' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import' })).toBeNull())
+
+    fireEvent.click(within(footer).getByRole('button', { name: 'Share' }))
+    const shareDialog = await screen.findByRole('dialog', { name: 'Share' })
+    expect(within(shareDialog).getByRole('heading', { name: 'Share' })).toBeTruthy()
+  })
+
+  it('编辑页使用 Delete、Copy as 与 Save，副本流程继续明确显示 Save copy', async () => {
+    const client = fakeClient()
+    client.getProfiles.mockResolvedValue([appProfileFixture])
+    client.setOnboarding({ schemaVersion: 1, language: 'en', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Espresso' }))
+    await screen.findByRole('heading', { name: 'Edit drink', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByRole('button', { name: /Adaptive v2/ })
+    const footer = document.querySelector('.wizard-footer') as HTMLElement
+
+    expect(within(footer).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Delete', 'Back', 'Import', 'Enter on phone', 'Share', 'Copy as', 'Save',
+    ])
+
+    fireEvent.click(within(footer).getByRole('button', { name: 'Copy as' }))
+    expect(await screen.findByText('Saving as a copy. The original drink will not be changed.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('button', { name: 'Save copy' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+})
+
 describe('P04 整理全部饮品', () => {
   async function openOrganize(client: ReturnType<typeof fakeClient>) {
     client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
@@ -5841,9 +5902,9 @@ describe('P07 萃取历史', () => {
   })
 
   it.each([
-    { language: 'en', navigation: 'Shot history', select: 'Select a shot', detail: 'Shot details', chart: 'Complete extraction chart', duration: 'Extraction time' },
-    { language: 'zh-Hant', navigation: '萃取歷史', select: '選擇萃取記錄', detail: '萃取記錄詳情', chart: '完整萃取曲線', duration: '萃取時長' },
-  ])('$language 历史页使用完整翻译并保留 Shot 中的名称快照', async ({ language, navigation, select, detail: detailLabel, chart, duration }) => {
+    { language: 'en', navigation: 'Histories', select: 'Select a shot', detail: 'Shot details', chart: 'Complete extraction chart', duration: 'Time', averageTemperature: 'Avg. Temp.', yieldLabel: 'Weight' },
+    { language: 'zh-Hant', navigation: '萃取歷史', select: '選擇萃取記錄', detail: '萃取記錄詳情', chart: '完整萃取曲線', duration: '萃取時長', averageTemperature: '平均水溫', yieldLabel: '出杯液重' },
+  ])('$language 历史页使用完整翻译并保留 Shot 中的名称快照', async ({ language, navigation, select, detail: detailLabel, chart, duration, averageTemperature, yieldLabel }) => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language, completed: true })
     client.getShots.mockResolvedValue({ items: [summary], total: 1, limit: 20, offset: 0 })
@@ -5857,6 +5918,8 @@ describe('P07 萃取历史', () => {
     expect(await within(detailRegion).findByRole('slider', { name: chart })).toBeTruthy()
     expect(within(detailRegion).getByRole('heading', { name: '浓缩', level: 2 })).toBeTruthy()
     expect(within(detailRegion).getByText(duration).parentElement?.textContent).toContain('00:04')
+    expect(within(detailRegion).getByText(averageTemperature).parentElement?.textContent).toContain('°C')
+    expect(within(detailRegion).getByText(yieldLabel).parentElement?.textContent).toContain('g')
   })
 
   it('没有 Shot 时显示真实空态，不请求或伪造详情', async () => {
@@ -6872,12 +6935,12 @@ describe('P08 冲煮头和水位设置', () => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language: 'en', completed: true })
     await renderApp(client)
-    fireEvent.click(await screen.findByRole('button', { name: 'Group head & water level settings' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Group Head & Water Level' }))
     const waterCard = await screen.findByRole('button', { name: 'Set Water tank level' })
 
     expect(Array.from(waterCard.querySelectorAll('.operation-card-metric')).map((metric) => metric.textContent)).toEqual([
       'Current level 45 mm',
-      'Low-water threshold 10 mm',
+      'Warning level 10 mm',
     ])
     fireEvent.click(waterCard)
     const dialog = await screen.findByRole('dialog', { name: 'Set Water tank level' })
@@ -6887,7 +6950,39 @@ describe('P08 冲煮头和水位设置', () => {
     expect(description).toContain('0 mm alerts only when the level reaches 0 mm; it does not turn the alert off.')
     expect(description).toContain('After saving, wait for the machine’s next report.')
     expect(description).toContain('The current value may remain unchanged until then; check again shortly.')
-    expect((within(dialog).getByRole('slider', { name: 'Low-water threshold' }) as HTMLInputElement).step).toBe('1')
+    expect((within(dialog).getByRole('slider', { name: 'Warning level' }) as HTMLInputElement).step).toBe('1')
+  })
+
+  it('英文参数卡片与弹窗省略重复上下文，设置入口继续使用 Set', async () => {
+    const client = fakeClient()
+    client.setOnboarding({ schemaVersion: 1, language: 'en', completed: true })
+    await renderApp(client)
+    fireEvent.click(await screen.findByRole('button', { name: 'Group Head & Water Level' }))
+
+    const hotWater = await screen.findByRole('button', { name: 'Set Hot water' })
+    const steam = screen.getByRole('button', { name: 'Set Steam' })
+    const rinse = screen.getByRole('button', { name: 'Set Group-head rinse' })
+    expect(Array.from(hotWater.querySelectorAll('.operation-card-metric')).map((metric) => metric.textContent)).toEqual([
+      'Temperature 75°C', 'Volume 50 ml',
+    ])
+    expect(Array.from(steam.querySelectorAll('.operation-card-metric')).map((metric) => metric.textContent)).toEqual([
+      'Temperature 150°C', 'Duration 50 s', 'Flow 0.8 ml/s',
+    ])
+    expect(Array.from(rinse.querySelectorAll('.operation-card-metric')).map((metric) => metric.textContent)).toEqual([
+      'Duration 10 s', 'Flow 6 ml/s',
+    ])
+
+    for (const [trigger, title, labels] of [
+      [hotWater, 'Set Hot water', ['Temperature', 'Volume']],
+      [steam, 'Set Steam', ['Temperature', 'Duration', 'Flow']],
+      [rinse, 'Set Group-head rinse', ['Duration', 'Flow']],
+    ] as const) {
+      fireEvent.click(trigger)
+      const dialog = await screen.findByRole('dialog', { name: title })
+      for (const label of labels) expect(within(dialog).getByRole('slider', { name: label })).toBeTruthy()
+      expect(within(dialog).queryByRole('button', { name: 'Edit' })).toBeNull()
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close settings' }))
+    }
   })
 
   it('水位弹窗展示当前毫米值与官方 0–30 mm 缺水阈值滑杆', async () => {
@@ -7346,13 +7441,14 @@ describe('P08 冲煮头和水位设置', () => {
   })
 
   it.each([
-    { language: 'en', navigation: 'Group head & water level settings', configure: 'Set Hot water', dialog: 'Set Hot water', temperature: 'Water temperature', volume: 'Water volume', save: 'Save settings', hint: 'Saved as the default for next time. This does not start the machine.' },
+    { language: 'en', navigation: 'Group Head & Water Level', configure: 'Set Hot water', dialog: 'Set Hot water', temperature: 'Temperature', volume: 'Volume', save: 'Save settings', hint: 'Saved as the default for next time. This does not start the machine.' },
     { language: 'zh-Hant', navigation: '沖煮頭和水位設定', configure: '設定熱水', dialog: '設定熱水', temperature: '出水溫度', volume: '出水量', save: '儲存設定', hint: '儲存後作為下次使用的預設值，不會立即啟動。' },
   ])('$language 冲煮头和水位设置使用完整翻译', async ({ language, navigation, configure, dialog: title, temperature, volume, save, hint }) => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language, completed: true })
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: navigation }))
+    expect(await screen.findByRole('heading', { name: navigation, level: 1 })).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: configure }))
 
     const dialog = await screen.findByRole('dialog', { name: title })
@@ -7523,13 +7619,14 @@ describe('P09 系统设置', () => {
   })
 
   it.each([
-    { language: 'en', navigation: 'System settings', account: 'Decent account authorization is not confirmed', devices: 'Device connections', scan: 'Scan for devices', disconnect: 'Disconnect DE1-XYZ', connect: 'Connect Decent Scale' },
+    { language: 'en', navigation: 'Settings', account: 'Decent account authorization is not confirmed', devices: 'Device connections', scan: 'Scan for devices', disconnect: 'Disconnect DE1-XYZ', connect: 'Connect Decent Scale' },
     { language: 'zh-Hant', navigation: '系統設定', account: '尚未確認 Decent 帳號授權', devices: '裝置連線', scan: '掃描裝置', disconnect: '中斷 DE1-XYZ', connect: '連線 Decent Scale' },
   ])('$language 系统设置账号与设备使用完整翻译', async ({ language, navigation, account, devices, scan, disconnect, connect }) => {
     const client = fakeClient()
     client.setOnboarding({ schemaVersion: 1, language, completed: true })
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: navigation }))
+    expect(await screen.findByRole('heading', { name: navigation, level: 1 })).toBeTruthy()
     expect(await screen.findByText(account)).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: devices }))
     const panel = await screen.findByRole('tabpanel', { name: devices })
@@ -8338,7 +8435,7 @@ describe('P09 系统设置', () => {
   })
 
   it.each([
-    { language: 'en', navigation: 'System settings', devices: 'Device connections', primary: 'Primary scale · used for brewing', auxiliaryRole: 'Auxiliary scale · not used for brewing', title: 'Choose a role for New Scale', auxiliary: 'Connect as auxiliary', replace: 'Replace current primary scale' },
+    { language: 'en', navigation: 'Settings', devices: 'Device connections', primary: 'Primary scale · used for brewing', auxiliaryRole: 'Auxiliary scale · not used for brewing', title: 'Choose a role for New Scale', auxiliary: 'Connect as auxiliary', replace: 'Replace current primary scale' },
     { language: 'zh-Hant', navigation: '系統設定', devices: '裝置連線', primary: '主秤 · 用於沖煮', auxiliaryRole: '輔助秤 · 不參與沖煮', title: '選擇 New Scale 的用途', auxiliary: '作為輔助秤', replace: '取代目前主秤' },
   ])('$language 主辅电子秤角色与用途选择使用完整翻译', async ({ language, navigation, devices, primary, auxiliaryRole, title, auxiliary, replace }) => {
     const client = fakeClient()

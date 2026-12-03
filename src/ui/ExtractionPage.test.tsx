@@ -114,8 +114,10 @@ async function renderPage(
   client = fakeClient(),
   snapshot = pouring,
   connection: MachineSnapshotStatus = { phase: 'connected', attempt: 0 },
+  language = 'zh',
 ) {
-  const i18n = await initI18n('zh')
+  const i18n = await initI18n(language)
+  await i18n.changeLanguage(language)
   const onReturn = vi.fn()
   const view = render(
     <I18nextProvider i18n={i18n}>
@@ -212,6 +214,34 @@ describe('萃取详情页', () => {
     })
     expect(metrics()[0].textContent).toBe('水温99.0°C')
     expect(metrics()[1].textContent).toBe('压力0.0bar')
+  })
+
+  it('英文实时与完成页共用短指标和设备状态标签', async () => {
+    const { client, update } = await renderPage(
+      fakeClient(),
+      { ...pouring, groupTemperature: 96 },
+      { phase: 'connected', attempt: 0 },
+      'en',
+    )
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    act(() => client.emitScaleStatus({ connected: true }))
+
+    const labels = () => [...document.querySelectorAll('.extraction-summary-metrics > div > span')]
+      .map((element) => element.textContent)
+    const statuses = () => [...document.querySelectorAll('.extraction-device-statuses [role="status"]')]
+      .map((element) => element.textContent)
+    expect(labels()).toEqual(['Temp', 'Pressure', 'Flow', 'Time', 'Weight'])
+    expect(statuses()).toEqual(['Scale', 'DE1'])
+
+    update({
+      ...pouring,
+      substate: 'pouringDone',
+      timestamp: '2026-11-14T08:00:07.000Z',
+      groupTemperature: 99,
+    })
+    await waitFor(() => expect(document.querySelector('.extraction-shell.is-finished')).not.toBeNull())
+    expect(labels()).toEqual(['Temp', 'Pressure', 'Flow', 'Time', 'Weight'])
+    expect(statuses()).toEqual(['Scale', 'DE1'])
   })
 
   it('当前实时或完成快照缺少 groupTemperature 时水温显示缺失且不沿用旧值或 mixTemperature', async () => {
@@ -1085,7 +1115,11 @@ describe('萃取详情页', () => {
     expect(titleHeader).not.toBeNull()
     const back = within(titleHeader).getByRole('button', { name: '返回主页' })
     expect(titleHeader.children[0]).toBe(back)
-    expect(titleHeader.children[1].querySelector('h1')?.textContent).toBe('浓缩')
+    const titleCopy = titleHeader.children[1] as HTMLElement
+    expect(titleCopy.querySelector('h1')?.textContent).toBe('浓缩')
+    const subtitle = document.querySelector('.extraction-title > span')
+    expect(subtitle).not.toBeNull()
+    expect(subtitle?.parentElement).toBe(document.querySelector('.extraction-title'))
     const deviceStatuses = within(titleHeader.children[2] as HTMLElement).getAllByRole('status')
     expect(deviceStatuses.map((element) => element.textContent)).toEqual(['蓝牙秤状态未知', 'DE1 已连接'])
     expect(document.querySelector('.extraction-shell > .status-bar')).toBeNull()

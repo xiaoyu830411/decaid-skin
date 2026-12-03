@@ -79,8 +79,60 @@ interface HomeTemporaryExtraction {
 
 const log = createLogger('info')
 
+const DRINK_TAG_CAPACITY_QUERY = '(max-width: 960px)'
+
+type DrinkTagCapacity = 2 | 3
+
+function currentDrinkTagCapacity(): DrinkTagCapacity {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia(DRINK_TAG_CAPACITY_QUERY).matches ? 2 : 3
+}
+
+function useDrinkTagCapacity(): DrinkTagCapacity {
+  const [capacity, setCapacity] = useState<DrinkTagCapacity>(currentDrinkTagCapacity)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(DRINK_TAG_CAPACITY_QUERY)
+    const update = () => setCapacity(query.matches ? 2 : 3)
+    update()
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', update)
+      return () => query.removeEventListener('change', update)
+    }
+    query.addListener(update)
+    return () => query.removeListener(update)
+  }, [])
+  return capacity
+}
+
+function truncateDrinkTag(tag: string): string {
+  const characters = Array.from(tag)
+  return characters.length > 3 ? `${characters.slice(0, 3).join('')}...` : tag
+}
+
+interface DrinkTagView {
+  key: string
+  label: string
+  title?: string
+}
+
+function visibleDrinkTags(tags: readonly string[], capacity: DrinkTagCapacity): DrinkTagView[] {
+  const visibleCount = tags.length > capacity ? capacity - 1 : tags.length
+  const visible: DrinkTagView[] = tags.slice(0, visibleCount).map((tag, index) => ({
+    key: `${index}:${tag}`,
+    label: truncateDrinkTag(tag),
+    title: tag,
+  }))
+  if (tags.length > capacity) {
+    visible.push({ key: 'overflow', label: `+${tags.length - visibleCount}`, title: undefined })
+  }
+  return visible
+}
+
 export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, focusDrinkId, onFocusDrinkHandled, machineSnapshot, machineConnection, wakeNonce = 0, scaleReminderIgnored = false, onScaleReminderIgnore, extractionVisible = false }: HomeProps) {
   const { t, i18n } = useTranslation()
+  const drinkTagCapacity = useDrinkTagCapacity()
   const [deviceSnapshot, setDeviceSnapshot] = useState<DeviceManagementSnapshot | null>(null)
   const [connectingDeviceId, setConnectingDeviceId] = useState<string | null>(null)
   const [deviceActionError, setDeviceActionError] = useState<string | null>(null)
@@ -588,8 +640,8 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
         actionsLabel={t('nav.machineActions')}
         actions={<div className="machine-summary" role="group" aria-label={t('home.machineSummary')}>
           <span className="machine-utility-setting machine-current-temperature"><span>{t('home.currentTemperature')}</span><strong>{currentTemperature === null ? '--' : `${currentTemperature.toFixed(1)}°C`}</strong></span>
-          <span className="machine-utility-setting"><span>{t('utility.hotWater')}</span><strong>{utilities ? `${utilities.hotWaterData.targetTemperature}°C` : '--'}</strong></span>
-          <span className="machine-utility-setting"><span>{t('utility.steam')}</span><strong>{steamTemperature === null ? '--' : steamTemperature === 0 ? t('utility.disabled') : `${steamTemperature}°C`}</strong><span>{utilities ? `${Number(utilities.steamSettings.flow.toFixed(1))} ml/s` : '--'}</span></span>
+          <span className="machine-utility-setting machine-hot-water"><span>{t('utility.hotWater')}</span><strong>{utilities ? `${utilities.hotWaterData.targetTemperature}°C` : '--'}</strong></span>
+          <span className="machine-utility-setting machine-steam"><span>{t('utility.steam')}</span><strong>{steamTemperature === null ? '--' : steamTemperature === 0 ? t('utility.disabled') : `${steamTemperature}°C`}</strong><span>{utilities ? `${Number(utilities.steamSettings.flow.toFixed(1))} ml/s` : '--'}</span></span>
           <span className={`machine-water-level${lowWater ? ' low' : ''}`}><span>{t('home.water')}</span><strong className="machine-water-value">{waterLevels ? `${Number(waterLevels.currentLevel.toFixed(1))} mm` : '--'}</strong>{lowWater && <span className="machine-water-warning" role="status">{t('home.lowWater')}</span>}</span>
         </div>}
       >
@@ -639,6 +691,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                 <div className="cover-flow-track">
                   {drinks.map((drink, index) => {
                     const content = resolveDrinkContent(drink, i18n.language)
+                    const tags = visibleDrinkTags(content.tags, drinkTagCapacity)
                     return (
                     <div className="cover-flow-slide" key={drink.id}>
                       <article
@@ -679,7 +732,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                                   : t('home.syncingHint', { name: content.name })}</p>
                             </div>
                             <div className="drink-card-bottom">
-                              <div className="drink-tags">{content.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>
+                              <div className={`drink-tags slots-${drinkTagCapacity}`}>{tags.map((tag) => <span key={tag.key} title={tag.title}>{tag.label}</span>)}</div>
                               <span className={`sync-status ${syncState}`} role="status" aria-live="polite">
                                 {syncState === 'ready' ? (
                                   <CheckCircleIcon />

@@ -870,17 +870,34 @@ html.app-viewport-active #root {
 }
 
 .drink-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  flex: 0 0 192px;
+  grid-template-columns: repeat(3, 60px);
+  gap: 6px;
+  height: 30px;
+  overflow: hidden;
+}
+
+.drink-tags.slots-2 {
+  flex: 0 0 126px;
+  grid-template-columns: repeat(2, 60px);
 }
 
 .drink-tags span {
-  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 60px;
+  height: 30px;
+  padding: 0 4px;
+  overflow: hidden;
   border: 1px solid rgba(29, 29, 29, .16);
   border-radius: 999px;
   color: #514c45;
   font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sync-status {
@@ -1258,6 +1275,7 @@ html.app-viewport-active #root {
   color: var(--ink);
   font-size: 15px;
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .home-navigation button:hover {
@@ -1429,6 +1447,7 @@ html.app-viewport-active #root {
 
 .extraction-device-statuses {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -1444,6 +1463,7 @@ html.app-viewport-active #root {
 .extraction-title > span {
   display: block;
   margin-top: 5px;
+  margin-left: 84px;
   overflow: hidden;
   color: rgba(29, 29, 29, .6);
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
@@ -1525,6 +1545,58 @@ html.app-viewport-active #root {
   background: #4e8a64;
   box-shadow: 0 0 0 5px rgba(78, 138, 100, .1);
   animation: none;
+}
+
+@media (max-width: 1100px) and (min-width: 901px) and (min-height: 521px) {
+  .extraction-shell .extraction-summary {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas:
+      'heading aside'
+      'metrics metrics';
+    gap: 8px 12px;
+  }
+
+  .extraction-shell .extraction-summary > .extraction-title {
+    grid-area: heading;
+  }
+
+  .extraction-shell .extraction-summary > .live-state {
+    grid-area: aside;
+  }
+
+  .extraction-shell .extraction-summary > .extraction-summary-metrics {
+    grid-area: metrics;
+    display: grid;
+    width: 100%;
+    max-width: 616px;
+    justify-self: end;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: start;
+    gap: 12px;
+  }
+
+  .extraction-shell .extraction-summary > .extraction-summary-metrics > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+
+  .extraction-shell .extraction-summary > .extraction-summary-metrics > div > span {
+    flex: 0 0 1.2em;
+    font-size: 10px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .extraction-shell .extraction-summary > .extraction-summary-metrics strong {
+    font-size: 28px;
+  }
+
+  .extraction-shell .extraction-summary > .extraction-summary-metrics .metric-note {
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 
 .connection-warning,
@@ -2256,6 +2328,7 @@ html.app-viewport-active #root {
 
   .extraction-title > span {
     margin-top: 3px;
+    margin-left: 84px;
     font-size: 8px;
   }
 
@@ -2565,6 +2638,24 @@ html.app-viewport-active #root {
     width: 44px;
     height: 44px;
   }
+
+  .machine-summary {
+    gap: 10px;
+  }
+
+  .home-navigation button {
+    padding: 0 8px;
+  }
+
+  .home-primary-actions {
+    gap: 12px !important;
+  }
+}
+
+@media (max-width: 960px) {
+  .machine-steam {
+    display: none;
+  }
 }
 
 @media (max-height: 760px) {
@@ -2867,6 +2958,10 @@ html.app-viewport-active #root {
     gap: 4px;
     padding-left: 6px;
     font-size: 10px;
+  }
+
+  .machine-hot-water {
+    display: none;
   }
 }
 
@@ -4096,6 +4191,12 @@ html.app-viewport-active #root {
   margin: 0 auto;
 }
 
+@media (max-width: 1100px) and (min-width: 901px) and (min-height: 521px) {
+  .organize-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .organize-card {
   position: relative;
   min-width: 0;
@@ -5312,6 +5413,7 @@ html.app-viewport-active #root {
 .history-fullscreen-trigger {
   align-self: center;
   justify-self: end;
+  color: var(--error);
   white-space: nowrap;
 }
 
@@ -5339,6 +5441,51 @@ html.app-viewport-active #root {
   white-space: normal;
 }
 
+@media (max-width: 1100px) and (min-width: 901px) and (min-height: 521px) {
+  .history-body {
+    grid-template-columns: 330px minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .history-list-panel {
+    padding-right: 20px;
+  }
+
+  .history-summary {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas:
+      'heading fullscreen'
+      'metrics metrics';
+    gap: 8px 12px;
+  }
+
+  .history-detail-heading-row {
+    grid-area: heading;
+  }
+
+  .history-fullscreen-trigger {
+    grid-area: fullscreen;
+  }
+
+  .history-summary .extraction-summary-metrics {
+    grid-area: metrics;
+    width: 100%;
+    max-width: 616px;
+    justify-self: end;
+    gap: 12px;
+  }
+
+  .history-summary .extraction-summary-metrics > div > span {
+    flex-basis: 1.2em;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .history-summary .extraction-summary-metrics strong {
+    font-size: 28px;
+  }
+}
+
 .history-detail-heading {
   display: block;
   min-width: 0;
@@ -5347,6 +5494,12 @@ html.app-viewport-active #root {
 
 .history-detail-heading-row {
   min-width: 0;
+}
+
+.history-detail.is-fullscreen .history-detail-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
 .history-detail-heading p {
@@ -5721,6 +5874,10 @@ html.app-viewport-active #root {
 
   .history-detail {
     padding-top: 0;
+  }
+
+  .history-detail.is-fullscreen .history-detail-heading-row {
+    gap: 12px;
   }
 
   .history-summary {
@@ -6288,6 +6445,28 @@ html.app-viewport-active #root {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+@media (max-width: 1100px) and (min-width: 901px) and (min-height: 521px) {
+  .free-footer {
+    flex-basis: auto;
+    min-height: 72px;
+  }
+
+  .free-footer .free-save-notice {
+    flex: 0 0 320px;
+    max-width: 320px;
+    overflow-wrap: anywhere;
+  }
+
+  .free-footer-action,
+  .free-footer .save-actions {
+    flex-shrink: 0;
+  }
+
+  .free-footer .wizard-action {
+    white-space: nowrap;
+  }
 }
 
 .library-backdrop.profile-editor-backdrop {
