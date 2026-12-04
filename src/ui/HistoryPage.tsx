@@ -380,6 +380,12 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
           {detailState === 'ready' && detail && selected && selectedDateTime && detailTitles && <>
             <header className="extraction-summary history-summary">
               <div className="history-detail-heading-row">
+                {detailFullscreen && <BackButton
+                  buttonRef={fullscreenTriggerRef}
+                  className="back-button history-fullscreen-back"
+                  label={t('common.back')}
+                  onClick={exitDetailFullscreen}
+                />}
                 <div className="extraction-title history-detail-heading">
                   <p>{selectedDateTime.date} · {selectedDateTime.time}</p>
                   <h2>{detailTitles.primary}</h2>
@@ -398,14 +404,14 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
                   note={<small className="metric-note">{metrics.actualYield?.source === 'manual' ? t('history.manualYield') : metrics.actualYield ? '' : t('history.noYield')}</small>}
                 />
               </div>
-              <button
+              {!detailFullscreen && <button
                 ref={fullscreenTriggerRef}
                 type="button"
                 className="text-button history-fullscreen-trigger"
-                aria-label={t(detailFullscreen ? 'history.exitFullscreen' : 'history.enterFullscreen')}
-                title={t(detailFullscreen ? 'history.exitFullscreen' : 'history.enterFullscreen')}
-                onClick={detailFullscreen ? exitDetailFullscreen : enterDetailFullscreen}
-              >{t(detailFullscreen ? 'history.exitFullscreen' : 'history.enterFullscreen')}</button>
+                aria-label={t('history.enterFullscreen')}
+                title={t('history.enterFullscreen')}
+                onClick={enterDetailFullscreen}
+              >{t('history.enterFullscreen')}</button>}
             </header>
             <div className="history-chart extraction-chart-panel">
               <div className="extraction-chart-top">

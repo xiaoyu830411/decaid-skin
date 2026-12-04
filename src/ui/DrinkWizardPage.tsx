@@ -24,6 +24,7 @@ import {
 import { createCustomDrinkIcon, CustomIconError } from './customDrinkIcon'
 import { ProfileSparkline } from './ProfileSparkline'
 import { ConfirmRemoveDialog } from './ConfirmRemoveDialog'
+import { MissingProfileDialog } from './MissingProfileDialog'
 import { BackButton } from './BackButton'
 import { isTagListValid, parseTagInput } from './tagInput'
 import { SearchField } from './SearchField'
@@ -58,6 +59,7 @@ interface DrinkWizardPageProps {
   client: DrinkWizardClient
   currentDrink: Drink | null
   editingDrink?: Drink
+  initialStep?: 1 | 3
   onBack: () => void
   onSaved: (drinkId: string, options?: { savedAsCopy?: boolean }) => void
   onDeleted?: () => void
@@ -88,6 +90,8 @@ interface WizardDraftSnapshot {
   step: number
   maxStep: number
   translations: Record<LanguageCode, TranslationDraft>
+  tagArrays: Partial<Record<LanguageCode, string[]>>
+  editedTagLanguages: ReadonlySet<LanguageCode>
   multilingual: boolean
   contentLanguage: LanguageCode
   defaultLanguage: LanguageCode
@@ -117,6 +121,13 @@ function translationDrafts(drink?: Drink): Record<LanguageCode, TranslationDraft
   }])) as Record<LanguageCode, TranslationDraft>
 }
 
+function sourceTagArrays(source?: { translations: DrinkTranslations }): Partial<Record<LanguageCode, string[]>> {
+  return Object.fromEntries(DESCRIPTION_LANGUAGES.map((language) => [
+    language,
+    [...(source?.translations[language]?.tags ?? [])],
+  ]))
+}
+
 function isCompleteTranslation(content: DrinkTranslation | TranslationDraft | undefined): boolean {
   return Boolean(content?.name?.trim() && content.description?.trim())
 }
@@ -129,11 +140,13 @@ function hasMultipleLanguages(drink: Drink | undefined): boolean {
   }).length > 1
 }
 
-export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, onSaved, onDeleted }: DrinkWizardPageProps) {
+export function DrinkWizardPage({ client, currentDrink, editingDrink, initialStep = 1, onBack, onSaved, onDeleted }: DrinkWizardPageProps) {
   const { t, i18n } = useTranslation()
-  const [step, setStep] = useState(1)
-  const [maxStep, setMaxStep] = useState(editingDrink ? 3 : 1)
+  const [step, setStep] = useState<number>(initialStep)
+  const [maxStep, setMaxStep] = useState<number>(editingDrink ? 3 : initialStep)
   const [translations, setTranslations] = useState(() => translationDrafts(editingDrink))
+  const [tagArrays, setTagArrays] = useState(() => sourceTagArrays(editingDrink))
+  const [editedTagLanguages, setEditedTagLanguages] = useState<ReadonlySet<LanguageCode>>(() => new Set())
   const [multilingual, setMultilingual] = useState(() => hasMultipleLanguages(editingDrink))
   const [contentLanguage, setContentLanguage] = useState<LanguageCode>(() =>
     editingDrink?.defaultLanguage ?? guessLanguage({ language: i18n.language })
@@ -169,6 +182,9 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
   const [profileQuery, setProfileQuery] = useState('')
   const [profileLoadState, setProfileLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [profileLoadNonce, setProfileLoadNonce] = useState(0)
+  const profileLoadRequest = useRef<Promise<ProfileRecord[] | null> | null>(null)
+  const pendingPhoneProfile = useRef<{ requestedId: string; fallbackId: string } | null>(null)
+  const [missingProfileDismissed, setMissingProfileDismissed] = useState(initialStep === 3)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [error, setError] = useState('')
@@ -216,18 +232,20 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     let alive = true
     setProfileLoadState('loading')
     log.debug('load drink wizard profiles')
-    Promise.all([client.getProfiles(), loadProfileFavorites(client)]).then(([records, favoritesValue]) => {
-      if (!alive) return
+    profileLoadRequest.current = Promise.all([client.getProfiles(), loadProfileFavorites(client)]).then(([records, favoritesValue]) => {
+      if (!alive) return null
       const visible = records.filter((record) => record.visibility === 'visible'
         && (record.profile.beverage_type === 'espresso' || record.profile.beverage_type === 'pourover'))
       setProfiles(visible)
       setFavorites(favoritesValue)
       setProfileLoadState('ready')
       log.info('drink wizard profiles loaded', { total: records.length, visible: visible.length, favorites: favoritesValue.ids.length })
+      return visible
     }).catch((cause: unknown) => {
-      if (!alive) return
+      if (!alive) return null
       setProfileLoadState('error')
       log.error('load drink wizard profiles failed', { error: String(cause) })
+      return null
     })
     return () => { alive = false }
   }, [client, profileLoadNonce])
@@ -243,13 +261,38 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
   )
 
   useEffect(() => {
-    // 仅在曲线集合或排序依据变化时修正无效选择；搜索与导入待建曲线不触发自动改选。
+    if (profileLoadState !== 'ready') return
+    const pending = pendingPhoneProfile.current
+    if (pending) {
+      pendingPhoneProfile.current = null
+      const match = sortedProfiles.find((record) => record.id === pending.requestedId)
+      if (match) {
+        setImportedProfile(null)
+        setProfileId(match.id)
+        log.info('phone entry deferred profile matched', { profileId: match.id })
+      } else {
+        const fallback = sortedProfiles.find((record) => record.id === pending.fallbackId
+          || record.metadata?.filename === `${pending.fallbackId}.json`)
+        setProfileId(fallback?.id ?? (pending.fallbackId || sortedProfiles[0]?.id || ''))
+        log.warn('phone entry deferred profile missing; restoring previous selection', {
+          profileId: pending.requestedId,
+          fallbackProfileId: (fallback?.id ?? pending.fallbackId) || null,
+        })
+      }
+      return
+    }
+    // 加载前不得清空原绑定；有效引用仅规范化 id，新建空选择才默认首项。
     setProfileId((current) => {
       const match = sortedProfiles.find((record) => record.id === current)
         ?? sortedProfiles.find((record) => record.metadata?.filename === `${current}.json`)
-      return match?.id ?? sortedProfiles[0]?.id ?? ''
+      if (match) return match.id
+      return current || sortedProfiles[0]?.id || ''
     })
-  }, [sortedProfiles])
+  }, [sortedProfiles, profileLoadState])
+
+  const selectedProfileRecord = profiles.find((record) => record.id === profileId)
+    ?? profiles.find((record) => record.metadata?.filename === `${profileId}.json`)
+  const missingProfile = Boolean(editingDrink && profileLoadState === 'ready' && !importedProfile && !selectedProfileRecord)
 
   const busy = saving || copyPreparing || copySaved || shareBusy || importBusy || phoneBusy || importDialogBusy
 
@@ -280,8 +323,17 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
 
   const changeContent = (field: keyof TranslationDraft, value: string) => {
     setTranslations((current) => ({ ...current, [contentLanguage]: { ...current[contentLanguage], [field]: value } }))
+    if (field === 'tags') {
+      setEditedTagLanguages((current) => new Set(current).add(contentLanguage))
+    }
     setError('')
   }
+
+  const tagsForLanguage = (language: LanguageCode, input: string): string[] => (
+    editedTagLanguages.has(language)
+      ? parseTagInput(input)
+      : [...(tagArrays[language] ?? parseTagInput(input))]
+  )
 
   const applyAutomaticTheme = (next: { themeColor: string; accentColor: string }) => {
     setTheme(next)
@@ -328,7 +380,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
         if (name) suffixed[language] = { ...suffixed[language], name }
       }
       copySnapshot.current = {
-        step, maxStep, translations, multilingual, contentLanguage, defaultLanguage,
+        step, maxStep, translations, tagArrays, editedTagLanguages, multilingual, contentLanguage, defaultLanguage,
         icon, image, theme, automaticTheme, colorDraft, dose, yieldValue, temperature,
         basket, recommendedTimeEnabled, recommendedMin, recommendedMax, recipeNotes,
         basketNote, profileId, profileQuery,
@@ -356,6 +408,8 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     setStep(snapshot.step)
     setMaxStep(snapshot.maxStep)
     setTranslations(snapshot.translations)
+    setTagArrays(snapshot.tagArrays)
+    setEditedTagLanguages(snapshot.editedTagLanguages)
     setMultilingual(snapshot.multilingual)
     setContentLanguage(snapshot.contentLanguage)
     setDefaultLanguage(snapshot.defaultLanguage)
@@ -511,6 +565,16 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
   }
 
   const applyImportedShare = async (share: DrinkShare) => {
+    // 列表未就绪时不能把“尚未读取”误判为“本机无同名曲线”。
+    const availableProfiles = profileLoadState === 'ready'
+      ? profiles
+      : await profileLoadRequest.current
+    if (!mounted.current) return
+    if (!availableProfiles) {
+      setImportError(t('wizard.profileLoadFailed'))
+      log.warn('import share file deferred profile match failed; profiles unavailable', { title: share.profileData.title })
+      return
+    }
     const raw = await client.getStore<unknown>('easy-mode', 'drinks')
     if (!mounted.current) return
     const store = raw === null ? DEFAULT_DRINK_STORE : parseDrinkStore(raw)
@@ -548,6 +612,8 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
       return Boolean(draft.name || draft.description || draft.tags)
     })
     setTranslations(nextTranslations)
+    setTagArrays(sourceTagArrays(share.drink))
+    setEditedTagLanguages(new Set())
     setMultilingual(filledLanguages.length > 1)
     setContentLanguage(share.drink.defaultLanguage)
     setDefaultLanguage(share.drink.defaultLanguage)
@@ -581,7 +647,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     setProfileQuery('')
     const noticeParts: string[] = []
     const normalizedTitle = normalizedDrinkName(share.profileData.title)
-    const match = profiles.find((record) => normalizedDrinkName(record.profile.title) === normalizedTitle)
+    const match = availableProfiles.find((record) => normalizedDrinkName(record.profile.title) === normalizedTitle)
     if (match) {
       setImportedProfile(null)
       setProfileId(match.id)
@@ -701,7 +767,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
         language,
         name: translations[language].name.trim(),
         description: translations[language].description.trim(),
-        tags: parseTagInput(translations[language].tags),
+        tags: tagsForLanguage(language, translations[language].tags),
       }))
       .filter((draft) => draft.name || draft.description || draft.tags.length > 0)
     if (!activeDrafts.some((draft) => draft.name)) return undefined
@@ -728,7 +794,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
       roastLevel: editingDrink?.roastLevel ?? 'medium',
       ...(recommended ? { recommendedExtractionSeconds: recommended } : {}),
       basket,
-      ...(basket === 'custom' && basketNote.trim() ? { basketNote: basketNote.trim() } : {}),
+      ...(basketNote.trim() ? { basketNote: basketNote.trim() } : {}),
       profileId: 'phone-initial',
       image: defaultIcon.image,
       themeColor: theme.themeColor,
@@ -798,6 +864,8 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
       return Boolean(entry.name || entry.description || entry.tags)
     })
     setTranslations(nextTranslations)
+    setTagArrays(sourceTagArrays(share))
+    setEditedTagLanguages(new Set())
     setMultilingual(filledLanguages.length > 1)
     setContentLanguage(share.defaultLanguage)
     setDefaultLanguage(share.defaultLanguage)
@@ -810,30 +878,30 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     setRecommendedTimeEnabled(Boolean(share.recommendedExtractionSeconds))
     setRecommendedMin(share.recommendedExtractionSeconds?.min.toString() ?? '')
     setRecommendedMax(share.recommendedExtractionSeconds?.max.toString() ?? '')
-    // 手机上传图片存在时按自定义图标应用；否则恢复内置图标本地默认图片。
-    const automatic = draft.image ? automaticDrinkTheme('custom') : automaticDrinkTheme(share.icon)
-    if (draft.image) {
-      setIcon('custom')
-      setImage(draft.image)
-    } else {
-      const choice = icons.find((candidate) => candidate.id === share.icon) ?? defaultIcon
-      setIcon(choice.id)
-      setImage(choice.image)
-    }
-    setAutomaticTheme(automatic)
-    if (share.manualColors) {
-      const manual = {
-        themeColor: share.manualColors.themeColor.toUpperCase(),
-        accentColor: share.manualColors.accentColor.toUpperCase(),
+    // 未更换素材时保留当前图片与两组颜色；明确更换后才按新素材重新取色。
+    const artworkUnchanged = draft.image
+      ? icon === 'custom' && image === draft.image
+      : icon !== 'custom' && share.icon === icon
+    if (!artworkUnchanged) {
+      const automatic = draft.image ? automaticDrinkTheme('custom') : automaticDrinkTheme(share.icon)
+      if (draft.image) {
+        setIcon('custom')
+        setImage(draft.image)
+      } else {
+        const choice = icons.find((candidate) => candidate.id === share.icon) ?? defaultIcon
+        setIcon(choice.id)
+        setImage(choice.image)
       }
-      setTheme(manual)
-      setColorDraft(manual.themeColor)
-    } else {
+      setAutomaticTheme(automatic)
       setTheme(automatic)
       setColorDraft(automatic.themeColor.toUpperCase())
     }
     setColorError('')
-    if (draft.profileId && profiles.some((record) => record.id === draft.profileId)) {
+    pendingPhoneProfile.current = null
+    if (draft.profileId && profileLoadState === 'loading') {
+      pendingPhoneProfile.current = { requestedId: draft.profileId, fallbackId: profileId }
+      log.info('phone entry draft profile match deferred until profiles load', { profileId: draft.profileId })
+    } else if (draft.profileId && profiles.some((record) => record.id === draft.profileId)) {
       setImportedProfile(null)
       setProfileId(draft.profileId)
     } else if (draft.profileId) {
@@ -980,7 +1048,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
         language,
         name: draft.name.trim(),
         description: draft.description.trim(),
-        tags: parseTagInput(draft.tags),
+        tags: tagsForLanguage(language, draft.tags),
       }
     })
     const activeTranslations = multilingual
@@ -1028,7 +1096,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
     roastLevel: editingDrink?.roastLevel ?? 'medium',
     ...(validated.recommendedExtractionSeconds ? { recommendedExtractionSeconds: validated.recommendedExtractionSeconds } : {}),
     basket,
-    ...(basket === 'custom' && basketNote.trim() ? { basketNote: basketNote.trim() } : {}),
+    ...(basketNote.trim() ? { basketNote: basketNote.trim() } : {}),
     profileId,
     image,
     themeColor: validated.themeColor,
@@ -1041,8 +1109,22 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
   const save = async () => {
     const selectedProfile: { id: string; profile: ProfileData } | undefined = importedProfile
       ? { id: 'imported-pending', profile: importedProfile.profile }
-      : profiles.find((record) => record.id === profileId)
-    if (!selectedProfile || saving || uploadingIcon) return
+      : selectedProfileRecord
+    if (saving || uploadingIcon) return
+    if (!selectedProfile) {
+      if (editingDrink && profileLoadState === 'ready') {
+        setStep(3)
+        setMissingProfileDismissed(false)
+      }
+      return
+    }
+    if (!Number.isFinite(dose) || dose < 0.1 || dose > 40
+      || !Number.isFinite(yieldValue) || yieldValue < 0 || yieldValue > 400) {
+      setStep(2)
+      setError(t('wizard.recipeRangeInvalid'))
+      log.warn('save drink rejected recipe outside slider range', { dose, yieldValue, doseRange: '0.1–40', yieldRange: '0–400' })
+      return
+    }
     const validated = validateDraft()
     if (!validated) return
     const { activeTranslations, trimmedName } = validated
@@ -1375,7 +1457,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
               <div className="panel-heading"><span>02</span><div><h2 id="drink-recipe-title">{t('wizard.recipeTitle')}</h2><p>{t('wizard.recipeHint')}</p></div></div>
               {error && <p className="form-error" role="alert">{error}</p>}
               <div className="recipe-sliders">
-                <RecipeSlider id="drink-dose" label={t('wizard.dose')} value={dose} min={1} max={40} step={0.1} unit="g" decreaseLabel={t('free.decreaseParameter', { field: t('wizard.dose') })} increaseLabel={t('free.increaseParameter', { field: t('wizard.dose') })} onChange={setDose} />
+                <RecipeSlider id="drink-dose" label={t('wizard.dose')} value={dose} min={0.1} max={40} step={0.1} unit="g" decreaseLabel={t('free.decreaseParameter', { field: t('wizard.dose') })} increaseLabel={t('free.increaseParameter', { field: t('wizard.dose') })} onChange={setDose} />
                 <RecipeSlider id="drink-yield" label={t('wizard.yield')} value={yieldValue} min={0} max={400} step={0.1} unit="g" decreaseLabel={t('free.decreaseParameter', { field: t('wizard.yield') })} increaseLabel={t('free.increaseParameter', { field: t('wizard.yield') })} onChange={setYieldValue} />
                 <RecipeSlider id="drink-temperature" label={t('wizard.temperature')} value={temperature} min={20} max={100} unit="°C" decreaseLabel={t('free.decreaseParameter', { field: t('wizard.temperature') })} increaseLabel={t('free.increaseParameter', { field: t('wizard.temperature') })} onChange={setTemperature} />
               </div>
@@ -1427,6 +1509,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
                     aria-pressed={!importedProfile && profileId === record.id}
                     onClick={() => {
                       setProfileId(record.id)
+                      setMissingProfileDismissed(false)
                       if (importedProfile) {
                         setImportedProfile(null)
                         setImportNotice('')
@@ -1489,20 +1572,28 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, onBack, on
             ref={shareTriggerRef}
             type="button"
             className="text-button wizard-action"
-            disabled={(!profileId && !importedProfile) || busy}
-            title={!profileId && !importedProfile ? t('wizard.shareNeedsProfile') : undefined}
+            disabled={(!selectedProfileRecord && !importedProfile) || busy}
+            title={!selectedProfileRecord && !importedProfile ? t('wizard.shareNeedsProfile') : undefined}
             onClick={openShare}
           ><ShareIcon />{t('wizard.share')}</button>
           {step < 3 ? (
             <button type="button" className="text-button wizard-action wizard-next" disabled={uploadingIcon || busy} onClick={next}>{t('wizard.next')}<ArrowRightIcon /></button>
           ) : (
             <>
-              {editingDrink && !copyMode && <button type="button" className="text-button wizard-action" disabled={(!profileId && !importedProfile) || busy} onClick={() => void startCopy()}>{t('wizard.saveAs')}</button>}
-              <button type="button" className="text-button wizard-action wizard-next" disabled={(!profileId && !importedProfile) || busy} onClick={() => void save()}><CheckIcon />{t(copyMode ? 'wizard.saveCopy' : 'wizard.save')}</button>
+              {editingDrink && !copyMode && <button type="button" className="text-button wizard-action" disabled={(!selectedProfileRecord && !importedProfile) || busy} onClick={() => void startCopy()}>{t('wizard.saveAs')}</button>}
+              <button type="button" className="text-button wizard-action wizard-next" disabled={(!selectedProfileRecord && !importedProfile) || busy} onClick={() => void save()}><CheckIcon />{t(copyMode ? 'wizard.saveCopy' : 'wizard.save')}</button>
             </>
           )}
         </div>
       </footer>
+      {editingDrink && missingProfile && !missingProfileDismissed && !pendingDeletion && !shareOpen && !phoneOpen && !importDialog && <MissingProfileDialog
+        onBind={() => {
+          setStep(3)
+          setMaxStep(3)
+          setMissingProfileDismissed(true)
+        }}
+        onDismiss={() => setMissingProfileDismissed(true)}
+      />}
       {editingDrink && pendingDeletion && <ConfirmRemoveDialog
         drink={editingDrink}
         saving={saving}

@@ -61,6 +61,7 @@ function connectResult(deviceId: string): DeviceConnectResult {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 function fakeClient(snapshot: Promise<MachineStateSnapshot>) {
@@ -84,8 +85,12 @@ function fakeClient(snapshot: Promise<MachineStateSnapshot>) {
   }
 }
 
-async function renderHome(client: ReturnType<typeof fakeClient>, props: Partial<Parameters<typeof Home>[0]> = {}) {
-  const i18n = await initI18n('zh')
+async function renderHome(
+  client: ReturnType<typeof fakeClient>,
+  props: Partial<Parameters<typeof Home>[0]> = {},
+  language: 'zh' | 'zh-Hant' | 'en' = 'zh',
+) {
+  const i18n = await initI18n(language)
   return render(
     <I18nextProvider i18n={i18n}>
       <Home client={client} onNavigate={() => {}} {...props} />
@@ -94,6 +99,25 @@ async function renderHome(client: ReturnType<typeof fakeClient>, props: Partial<
 }
 
 describe('Home 封面流', () => {
+  it.each([
+    ['zh', '“万金油”曲线'],
+    ['en', 'I got your back'],
+  ] as const)('主页官方曲线在 %s 界面复用译名', async (language, expectedTitle) => {
+    const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
+    const official: ProfileRecord = {
+      ...profileFixture('profile:00000000000000000001', 'I got your back', 'I_got_your_back.json'),
+      isDefault: true,
+    }
+    client.getProfiles.mockResolvedValue([official, ...profileFixtures.slice(1)])
+    client.getStore.mockImplementation((_namespace, key) => Promise.resolve(key === 'drinks' ? {
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [{ ...DEFAULT_DRINK_STORE.coverFlow[0], profileId: official.id }, ...DEFAULT_DRINK_STORE.coverFlow.slice(1)],
+    } : null))
+    await renderHome(client, {}, language)
+
+    expect(await screen.findByText(expectedTitle)).toBeTruthy()
+  })
+
   it('停稳防抖后才同步真实 Profile 与饮品身份，成功后提示按实体萃取按钮', async () => {
     vi.useFakeTimers()
     const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
@@ -540,11 +564,13 @@ describe('Home 封面流', () => {
 
     expect(await screen.findByText('English introduction')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Espresso', level: 1 })).toBeTruthy()
-    expect(screen.getByText('English tag')).toBeTruthy()
+    expect(screen.getByText('Eng...')).toBeTruthy()
+    expect(screen.getByText('Eng...').getAttribute('title')).toBe('English tag')
     await act(async () => { await i18n.changeLanguage('zh-Hant') })
     expect(await screen.findByText('默认中文介绍')).toBeTruthy()
     expect(screen.getByRole('heading', { name: '浓缩', level: 1 })).toBeTruthy()
-    expect(screen.getByText('默认中文标签')).toBeTruthy()
+    expect(screen.getByText('默认中...')).toBeTruthy()
+    expect(screen.getByText('默认中...').getAttribute('title')).toBe('默认中文标签')
     expect(screen.queryByText('English introduction')).toBeNull()
   })
 
@@ -559,7 +585,8 @@ describe('Home 封面流', () => {
     expect(screen.getByRole('heading', { name: 'Tea', level: 2 })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Allongé' })).toBeNull()
     expect(screen.getByText('A small, rich cup with layered flavours.')).toBeTruthy()
-    expect(screen.getByText('Classic')).toBeTruthy()
+    expect(screen.getByText('Cla...')).toBeTruthy()
+    expect(screen.getByText('Cla...').getAttribute('title')).toBe('Classic')
     expect(screen.queryByText('ESPRESSO')).toBeNull()
     expect(screen.queryByText('ALLONGÉ')).toBeNull()
     expect(screen.queryByText('FILTER')).toBeNull()
@@ -573,6 +600,56 @@ describe('Home 封面流', () => {
     expect(screen.getByText('經典')).toBeTruthy()
     await waitFor(() => expect(client.putWorkflow).toHaveBeenLastCalledWith(expect.objectContaining({ name: '濃縮' })))
   })
+
+  it('英文顶栏和底部导航使用确认的短文案', async () => {
+    const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
+    const i18n = await initI18n('en')
+    await act(async () => { await i18n.changeLanguage('en') })
+    render(<I18nextProvider i18n={i18n}><Home client={client} onNavigate={vi.fn()} /></I18nextProvider>)
+
+    const summary = await screen.findByRole('group', { name: 'Live machine readings' })
+    expect(within(summary).getByText('Temp').parentElement?.classList.contains('machine-current-temperature')).toBe(true)
+    expect(within(summary).queryByText('Current water temp')).toBeNull()
+    expect(within(screen.getByRole('navigation', { name: 'Drink actions' })).getByRole('button', { name: 'Group Head & Water Level' })).toBeTruthy()
+    expect(within(screen.getByRole('navigation', { name: 'Drink actions' })).getByRole('button', { name: 'Settings' })).toBeTruthy()
+    expect(within(screen.getByRole('navigation', { name: 'More actions' })).getByRole('button', { name: 'Histories' })).toBeTruthy()
+  })
+
+  it.each([
+    { narrow: false, slots: 3, expected: ['Alp...', 'Bra...', '+3'] },
+    { narrow: true, slots: 2, expected: ['Alp...', '+4'] },
+  ])('饮品标签在 $slots 个槽位内显示前三个字符与剩余数量', async ({ narrow, slots, expected }) => {
+    vi.stubGlobal('matchMedia', vi.fn().mockImplementation((media: string) => ({
+      matches: narrow,
+      media,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })))
+    const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
+    client.getStore.mockResolvedValue({
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [{
+        ...DEFAULT_DRINK_STORE.coverFlow[0],
+        translations: {
+          en: { name: 'Tagged drink', description: 'Tag layout', tags: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'] },
+        },
+        defaultLanguage: 'en' as const,
+      }],
+    })
+    const i18n = await initI18n('en')
+    const { container } = render(<I18nextProvider i18n={i18n}><Home client={client} onNavigate={vi.fn()} /></I18nextProvider>)
+
+    expect(await screen.findByRole('heading', { name: 'Tagged drink', level: 1 })).toBeTruthy()
+    const tags = container.querySelector('.drink-card.active .drink-tags') as HTMLElement
+    expect(tags.classList.contains(`slots-${slots}`)).toBe(true)
+    expect([...tags.children].map((child) => child.textContent)).toEqual(expected)
+    expect(tags.children[0]?.getAttribute('title')).toBe('Alpha')
+  })
+
   it('配方区展示真实曲线名称，并按 steps 的阶段时长与压力绘制预览', async () => {
     const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
     const firstStep = profileFixtures[0].profile.steps[0]
@@ -678,12 +755,22 @@ describe('Home 封面流', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
     await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await act(async () => {
       vi.advanceTimersByTime(350)
       await Promise.resolve()
     })
     expect(client.putWorkflow).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
     await act(async () => {
       vi.advanceTimersByTime(350)
       await Promise.resolve()
@@ -1105,6 +1192,35 @@ describe('Home 封面流', () => {
     expect(screen.getByText('咖啡机已同步')).toBeTruthy()
   })
 
+  it('滑动到缺曲线饮品时重新核实并提示，暂不后离开再回来会重新提示', async () => {
+    const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
+    const missingId = 'profile:00000000000000000099'
+    const store = {
+      ...DEFAULT_DRINK_STORE,
+      coverFlow: [
+        DEFAULT_DRINK_STORE.coverFlow[0],
+        { ...DEFAULT_DRINK_STORE.coverFlow[1], profileId: missingId },
+        DEFAULT_DRINK_STORE.coverFlow[2],
+      ],
+    }
+    client.getStore.mockImplementation((_namespace: string, key: string) => Promise.resolve(key === 'drinks' ? store : null))
+    await renderHome(client, { onEditDrink: vi.fn() })
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    expect(client.getProfiles).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
+    const dialog = await screen.findByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })
+    expect(within(dialog).getByText('点击萃取按钮时，可能是上一款曲线')).toBeTruthy()
+    await waitFor(() => expect(client.getProfiles).toHaveBeenCalledTimes(2))
+    fireEvent.click(within(dialog).getByRole('button', { name: '暂不' }))
+    expect(screen.queryByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '上一款饮品' }))
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '下一款饮品' }))
+    expect(await screen.findByRole('alertdialog', { name: '当前饮品曲线无效，是否绑定新曲线？' })).toBeTruthy()
+    expect(store.coverFlow[1]?.profileId).toBe(missingId)
+  })
   it('原生横滑停稳后才切换当前饮品并同步', async () => {
     vi.useFakeTimers()
     const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))

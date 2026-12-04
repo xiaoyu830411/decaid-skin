@@ -7,6 +7,7 @@ import { DEFAULT_DRINK_STORE, parseDrinkStore, resolveDrinkContent, type Drink }
 import { WorkflowSyncController, type SyncState } from './workflowSync'
 import { ProfileSparkline } from './ProfileSparkline'
 import { profileDuration } from './profileChart'
+import { displayProfileTitle } from './profileDisplay'
 import { GroupHeadHint } from './GroupHeadHint'
 import { drinkThemeStyle } from './drinkTheme'
 import { DrinkArtwork } from './DrinkArtwork'
@@ -17,6 +18,7 @@ import { MetricTile } from './MetricTile'
 import { PROFILE_FIELD_LIMITS } from '../decaid/profile'
 import { TemporaryParameterControls, type TemporaryParameterField } from './TemporaryParameterControls'
 import { ScaleReminderDialog } from './ScaleReminderDialog'
+import { MissingProfileDialog } from './MissingProfileDialog'
 import {
   DEFAULT_SCALE_REMINDER_SETTINGS,
   SCALE_REMINDER_STORE_KEY,
@@ -57,7 +59,7 @@ export type HomeNavigationPage =
 interface HomeProps {
   client: HomeClient
   onNavigate: (page: HomeNavigationPage) => void
-  onEditDrink?: (drink: Drink) => void
+  onEditDrink?: (drink: Drink, options?: { initialStep?: 1 | 3 }) => void
   onActiveDrinkChange?: (drink: Drink) => void
   focusDrinkId?: string | null
   onFocusDrinkHandled?: () => void
@@ -79,8 +81,60 @@ interface HomeTemporaryExtraction {
 
 const log = createLogger('info')
 
+const DRINK_TAG_CAPACITY_QUERY = '(max-width: 960px)'
+
+type DrinkTagCapacity = 2 | 3
+
+function currentDrinkTagCapacity(): DrinkTagCapacity {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia(DRINK_TAG_CAPACITY_QUERY).matches ? 2 : 3
+}
+
+function useDrinkTagCapacity(): DrinkTagCapacity {
+  const [capacity, setCapacity] = useState<DrinkTagCapacity>(currentDrinkTagCapacity)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(DRINK_TAG_CAPACITY_QUERY)
+    const update = () => setCapacity(query.matches ? 2 : 3)
+    update()
+    if (typeof query.addEventListener === 'function') {
+      query.addEventListener('change', update)
+      return () => query.removeEventListener('change', update)
+    }
+    query.addListener(update)
+    return () => query.removeListener(update)
+  }, [])
+  return capacity
+}
+
+function truncateDrinkTag(tag: string): string {
+  const characters = Array.from(tag)
+  return characters.length > 3 ? `${characters.slice(0, 3).join('')}...` : tag
+}
+
+interface DrinkTagView {
+  key: string
+  label: string
+  title?: string
+}
+
+function visibleDrinkTags(tags: readonly string[], capacity: DrinkTagCapacity): DrinkTagView[] {
+  const visibleCount = tags.length > capacity ? capacity - 1 : tags.length
+  const visible: DrinkTagView[] = tags.slice(0, visibleCount).map((tag, index) => ({
+    key: `${index}:${tag}`,
+    label: truncateDrinkTag(tag),
+    title: tag,
+  }))
+  if (tags.length > capacity) {
+    visible.push({ key: 'overflow', label: `+${tags.length - visibleCount}`, title: undefined })
+  }
+  return visible
+}
+
 export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, focusDrinkId, onFocusDrinkHandled, machineSnapshot, machineConnection, wakeNonce = 0, scaleReminderIgnored = false, onScaleReminderIgnore, extractionVisible = false }: HomeProps) {
   const { t, i18n } = useTranslation()
+  const drinkTagCapacity = useDrinkTagCapacity()
   const [deviceSnapshot, setDeviceSnapshot] = useState<DeviceManagementSnapshot | null>(null)
   const [connectingDeviceId, setConnectingDeviceId] = useState<string | null>(null)
   const [deviceActionError, setDeviceActionError] = useState<string | null>(null)
@@ -94,6 +148,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
   const [profilesLoaded, setProfilesLoaded] = useState(false)
   const [profilesError, setProfilesError] = useState(false)
   const [profileLoadNonce, setProfileLoadNonce] = useState(0)
+  const [missingProfileDismissed, setMissingProfileDismissed] = useState(false)
   const [syncState, setSyncState] = useState<SyncState>('syncing')
   const [syncNonce, setSyncNonce] = useState(0)
   const [activeParameter, setActiveParameter] = useState<TemporaryParameterField | null>(null)
@@ -190,10 +245,11 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
     return () => {
       alive = false
     }
-  }, [client, profileLoadNonce])
+  }, [client, profileLoadNonce, currentIndex])
 
   const currentDrink = drinks[currentIndex]
   const currentProfile = currentDrink ? resolveProfile(profiles, currentDrink.profileId) : undefined
+  const missingProfile = Boolean(currentDrink && profilesLoaded && !profilesError && !currentProfile)
   const currentName = currentDrink ? resolveDrinkContent(currentDrink, i18n.language).name : ''
   const currentDraft = currentDrink && temporaryDraft?.drinkId === currentDrink.id ? temporaryDraft : null
 
@@ -201,6 +257,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
     restoreParameterFocus.current = false
     setActiveParameter(null)
     setTemporaryDraft(null)
+    setMissingProfileDismissed(false)
   }, [currentDrink?.id])
 
   useEffect(() => {
@@ -588,8 +645,8 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
         actionsLabel={t('nav.machineActions')}
         actions={<div className="machine-summary" role="group" aria-label={t('home.machineSummary')}>
           <span className="machine-utility-setting machine-current-temperature"><span>{t('home.currentTemperature')}</span><strong>{currentTemperature === null ? '--' : `${currentTemperature.toFixed(1)}°C`}</strong></span>
-          <span className="machine-utility-setting"><span>{t('utility.hotWater')}</span><strong>{utilities ? `${utilities.hotWaterData.targetTemperature}°C` : '--'}</strong></span>
-          <span className="machine-utility-setting"><span>{t('utility.steam')}</span><strong>{steamTemperature === null ? '--' : steamTemperature === 0 ? t('utility.disabled') : `${steamTemperature}°C`}</strong><span>{utilities ? `${Number(utilities.steamSettings.flow.toFixed(1))} ml/s` : '--'}</span></span>
+          <span className="machine-utility-setting machine-hot-water"><span>{t('utility.hotWater')}</span><strong>{utilities ? `${utilities.hotWaterData.targetTemperature}°C` : '--'}</strong></span>
+          <span className="machine-utility-setting machine-steam"><span>{t('utility.steam')}</span><strong>{steamTemperature === null ? '--' : steamTemperature === 0 ? t('utility.disabled') : `${steamTemperature}°C`}</strong><span>{utilities ? `${Number(utilities.steamSettings.flow.toFixed(1))} ml/s` : '--'}</span></span>
           <span className={`machine-water-level${lowWater ? ' low' : ''}`}><span>{t('home.water')}</span><strong className="machine-water-value">{waterLevels ? `${Number(waterLevels.currentLevel.toFixed(1))} mm` : '--'}</strong>{lowWater && <span className="machine-water-warning" role="status">{t('home.lowWater')}</span>}</span>
         </div>}
       >
@@ -639,6 +696,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                 <div className="cover-flow-track">
                   {drinks.map((drink, index) => {
                     const content = resolveDrinkContent(drink, i18n.language)
+                    const tags = visibleDrinkTags(content.tags, drinkTagCapacity)
                     return (
                     <div className="cover-flow-slide" key={drink.id}>
                       <article
@@ -679,7 +737,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                                   : t('home.syncingHint', { name: content.name })}</p>
                             </div>
                             <div className="drink-card-bottom">
-                              <div className="drink-tags">{content.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>
+                              <div className={`drink-tags slots-${drinkTagCapacity}`}>{tags.map((tag) => <span key={tag.key} title={tag.title}>{tag.label}</span>)}</div>
                               <span className={`sync-status ${syncState}`} role="status" aria-live="polite">
                                 {syncState === 'ready' ? (
                                   <CheckCircleIcon />
@@ -732,7 +790,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                       <div className="profile-preview">
                         <ProfileSparkline profile={currentProfile.profile} color={currentDrink.accentColor} />
                         <div>
-                          <strong>{currentProfile.profile.title}</strong>
+                          <strong>{displayProfileTitle(currentProfile, i18n.language)}</strong>
                           <small className="profile-duration">
                             {t('home.curveDuration', {
                               count: currentProfile.profile.steps.length,
@@ -787,9 +845,13 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
           />
         </nav>
       </footer>
-      {reminderView.visible && !extractionVisible && (
+      {reminderView.visible && !extractionVisible && !missingProfile && (
         <ScaleReminderDialog view={reminderView} busy={reminderReconnecting} onReconnectAll={() => { void reconnectAllScales() }} onIgnore={ignoreScaleReminder} />
       )}
+      {currentDrink && missingProfile && !missingProfileDismissed && !extractionVisible && <MissingProfileDialog
+        onBind={() => onEditDrink?.(currentDrink, { initialStep: 3 })}
+        onDismiss={() => setMissingProfileDismissed(true)}
+      />}
     </div>
   )
 }

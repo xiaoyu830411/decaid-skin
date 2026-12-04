@@ -86,6 +86,7 @@ export function App({ storage = window.localStorage, client: providedClient }: A
   const [organizeFocusDrinkId, setOrganizeFocusDrinkId] = useState<string | null>(null)
   const [editingDrink, setEditingDrink] = useState<Drink | null>(null)
   const [editingOrigin, setEditingOrigin] = useState<'home' | 'organize'>('home')
+  const [editingInitialStep, setEditingInitialStep] = useState<1 | 3>(1)
   const lastMachineState = useRef('')
   const previousMachineSnapshot = useRef<MachineStateSnapshot | null>(null)
   const [wakeNonce, setWakeNonce] = useState(0)
@@ -313,6 +314,7 @@ export function App({ storage = window.localStorage, client: providedClient }: A
       log.info('open drink editor', { drinkId: drink.id, origin: 'organize' })
       setEditingDrink(drink)
       setEditingOrigin('organize')
+      setEditingInitialStep(1)
       setStage('editDrink')
     }} />
   }
@@ -325,7 +327,7 @@ export function App({ storage = window.localStorage, client: providedClient }: A
   }
 
   if (stage === 'editDrink' && editingDrink) {
-    return <DrinkWizardPage client={client} currentDrink={activeDrink} editingDrink={editingDrink} onBack={editingOrigin === 'organize' ? () => setStage('organize') : returnHome} onSaved={(drinkId, options) => {
+    return <DrinkWizardPage client={client} currentDrink={activeDrink} editingDrink={editingDrink} initialStep={editingInitialStep} onBack={editingOrigin === 'organize' ? () => setStage('organize') : returnHome} onSaved={(drinkId, options) => {
       if (editingOrigin === 'organize') {
         if (options?.savedAsCopy) setOrganizeFocusDrinkId(drinkId)
         setStage('organize')
@@ -368,10 +370,11 @@ export function App({ storage = window.localStorage, client: providedClient }: A
 
   return (
     <>
-      <Home client={client} machineSnapshot={machineSnapshot} machineConnection={machineConnection} wakeNonce={wakeNonce} scaleReminderIgnored={ignoredScaleReminderWake !== null && ignoredScaleReminderWake === wakeNonce} onScaleReminderIgnore={() => setIgnoredScaleReminderWake(wakeNonce)} extractionVisible={extractionVisible} onNavigate={(page) => setStage(page)} onEditDrink={(drink) => {
-        log.info('open drink editor', { drinkId: drink.id, origin: 'home' })
+      <Home client={client} machineSnapshot={machineSnapshot} machineConnection={machineConnection} wakeNonce={wakeNonce} scaleReminderIgnored={ignoredScaleReminderWake !== null && ignoredScaleReminderWake === wakeNonce} onScaleReminderIgnore={() => setIgnoredScaleReminderWake(wakeNonce)} extractionVisible={extractionVisible} onNavigate={(page) => setStage(page)} onEditDrink={(drink, options) => {
+        log.info('open drink editor', { drinkId: drink.id, origin: 'home', initialStep: options?.initialStep ?? 1 })
         setEditingDrink(drink)
         setEditingOrigin('home')
+        setEditingInitialStep(options?.initialStep ?? 1)
         setStage('editDrink')
       }} onActiveDrinkChange={setActiveDrink} focusDrinkId={homeFocusDrinkId} onFocusDrinkHandled={() => setHomeFocusDrinkId(null)} />
       <button
