@@ -146,10 +146,6 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
       return
     }
     const trimmedDescription = description.trim()
-    if (!trimmedDescription) {
-      setFormError(t('phoneEntryPage.descriptionRequired'))
-      return
-    }
     // 原数组可能已在单个标签内含逗号；只有显式编辑文本才重新拆分。
     const submittedTags = tagsEdited
       ? parseTagInput(tags)
@@ -181,7 +177,14 @@ export function PhoneEntryPage({ token, client }: PhoneEntryPageProps) {
     const artworkChanged = icon !== (base?.icon ?? 'coffee')
       || uploadedImage !== (state.session.initial?.image ?? '')
     const drink = parseShareableDrink({
-      translations: { ...(base?.translations ?? {}), [language]: { name: trimmedName, description: trimmedDescription, tags: submittedTags } },
+      translations: {
+        ...(base?.translations ?? {}),
+        [language]: {
+          name: trimmedName,
+          ...(trimmedDescription ? { description: trimmedDescription } : {}),
+          tags: submittedTags,
+        },
+      },
       defaultLanguage: language,
       doseGrams: doseNumber,
       yieldGrams: yieldNumber,

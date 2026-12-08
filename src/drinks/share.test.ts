@@ -132,6 +132,21 @@ describe('serializeDrinkShare', () => {
 })
 
 describe('parseDrinkShare', () => {
+  it('介绍省略且标签为空的饮品可以分享并完整解析回来', () => {
+    const text = serializeDrinkShare(buildDrink({
+      translations: { zh: { name: '只有名称', tags: [] } },
+      defaultLanguage: 'zh',
+    }), rawProfile)
+    expect(text).not.toBeNull()
+    const serialized = JSON.parse(text as string) as { drink: { translations: { zh: { name: string; description?: string; tags: string[] } } } }
+    expect(serialized.drink.translations.zh).toEqual({ name: '只有名称', tags: [] })
+
+    const result = parseDrinkShare(text as string)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.drink.translations.zh).toEqual({ name: '只有名称', tags: [] })
+  })
+
   it('序列化结果可以完整解析回饮品与原始 profile', () => {
     const text = serializeDrinkShare(buildDrink(), rawProfile)
     const result = parseDrinkShare(text as string)

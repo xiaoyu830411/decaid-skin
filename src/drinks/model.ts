@@ -213,7 +213,7 @@ function parseTranslations(value: unknown, defaultLanguage: unknown): { translat
     translations[language] = translation
   }
   const fallback = translations[defaultLanguage]
-  if (!fallback || !isText(fallback.name, 40) || !isText(fallback.description, 240)) return null
+  if (!fallback || !isText(fallback.name, 40)) return null
   return { translations, defaultLanguage }
 }
 

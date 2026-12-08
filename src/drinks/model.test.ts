@@ -94,6 +94,18 @@ describe('饮品 KV 模型', () => {
     expect(parseDrinkStore(validV4Store)).toEqual(validV4Store)
   })
 
+  it('默认语言只有名称时也接受，介绍省略且空标签保持为空数组', () => {
+    const withoutOptionalContent = {
+      ...validV4Store,
+      coverFlow: [{
+        ...validV4Store.coverFlow[0],
+        translations: { zh: { name: '浓缩', tags: [] } },
+        defaultLanguage: 'zh',
+      }],
+    }
+    expect(parseDrinkStore(withoutOptionalContent)).toEqual(withoutOptionalContent)
+  })
+
   it('回读共享配方备注，并拒绝非字符串或超过 240 字符的备注', () => {
     const withNotes = { ...validV4Store, coverFlow: [{ ...validV4Store.coverFlow[0], recipeNotes: '先润湿滤纸，再装入粉碗。' }] }
     expect(parseDrinkStore(withNotes)).toEqual(withNotes)
@@ -228,7 +240,6 @@ describe('饮品 KV 模型', () => {
     ['默认语言名称为空白', { ...validStore, coverFlow: [{ ...validStore.coverFlow[0], translations: { ...validStore.coverFlow[0].translations, zh: { ...validStore.coverFlow[0].translations.zh, name: '  ' } } }] }],
     ['名称超长', { ...validStore, coverFlow: [{ ...validStore.coverFlow[0], translations: { ...validStore.coverFlow[0].translations, zh: { ...validStore.coverFlow[0].translations.zh, name: '浓'.repeat(41) } } }] }],
     ['没有任何内容', { ...validStore, coverFlow: [{ ...validStore.coverFlow[0], translations: {} }] }],
-    ['默认语言没有介绍', { ...validStore, coverFlow: [{ ...validStore.coverFlow[0], defaultLanguage: 'en', translations: { en: { name: 'Espresso' } } }] }],
     ['内容语言未知', { ...validStore, coverFlow: [{ ...validStore.coverFlow[0], translations: { fr: { name: 'Espresso', description: 'Bonjour' } } }] }],
     ['介绍超长', { ...validStore, coverFlow: [{ ...validStore.coverFlow[0], translations: { ...validStore.coverFlow[0].translations, zh: { ...validStore.coverFlow[0].translations.zh, description: '浓'.repeat(241) } } }] }],
     ['标签类型非法', { ...validStore, coverFlow: [{ ...validStore.coverFlow[0], translations: { ...validStore.coverFlow[0].translations, zh: { ...validStore.coverFlow[0].translations.zh, tags: ['经典', 2] } } }] }],

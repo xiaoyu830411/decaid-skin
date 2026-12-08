@@ -1307,35 +1307,30 @@ describe('P05 饮品三步向导', () => {
     expect(panel.contains(iconPicker)).toBe(false)
     expect(defaultLanguage.closest('.content-language-controls')?.contains(languageGroup)).toBe(true)
   })
-  it('保存时至少一种语言同时有名称和介绍，首个完整语言自动成为默认', async () => {
+  it('新建和多语言默认语言只要求名称，介绍与标签可为空', async () => {
     const client = fakeClient()
     client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
     await openNewWizard(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '多语言饮品' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: '支持多种语言展示' }))
+    const english = screen.getByRole('tab', { name: '英文内容' })
+    fireEvent.click(english)
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: 'Gentle daily cup' } })
+
+    expect(english.querySelector('.language-check')).not.toBeNull()
+    const setDefault = screen.getByRole('button', { name: '设为默认' }) as HTMLButtonElement
+    expect(setDefault.disabled).toBe(false)
+    fireEvent.click(setDefault)
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     await screen.findByRole('button', { name: /Adaptive v2/ })
-
-    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
-
-    expect((await screen.findByRole('alert')).textContent).toBe('请至少用一种语言填写饮品名称和介绍。')
-    expect(screen.getByText('1 / 3')).toBeTruthy()
-    expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'drinks', expect.anything())
-
-    fireEvent.click(screen.getByRole('checkbox', { name: '支持多种语言展示' }))
-    fireEvent.click(screen.getByRole('tab', { name: '英文内容' }))
-    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: 'Gentle daily cup' } })
-    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: 'A gentle daily cup.' } })
-    expect(screen.queryByRole('alert')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
-    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
 
     expect(await screen.findByRole('heading', { name: '多语言饮品', level: 1 })).toBeTruthy()
     expect((client.readDrinks() as DrinkStore).coverFlow[3]).toMatchObject({
       translations: {
-        zh: { name: '多语言饮品' },
-        en: { name: 'Gentle daily cup', description: 'A gentle daily cup.', tags: [] },
+        zh: { name: '多语言饮品', tags: [] },
+        en: { name: 'Gentle daily cup', tags: [] },
       },
       defaultLanguage: 'en',
     })
@@ -1517,6 +1512,36 @@ describe('P05 饮品三步向导', () => {
 
     expect(await screen.findByRole('heading', { name: '晚间浓缩', level: 1 })).toBeTruthy()
     expect((client.readDrinks() as DrinkStore).coverFlow[0].translations.zh?.tags).toEqual(['明亮', '花香', '小杯'])
+  })
+  it('编辑时可清空介绍和全部标签，主页与整理页保留空内容布局区域', async () => {
+    const client = fakeClient()
+    client.getProfiles.mockResolvedValue([defaultHomeProfileFixture, appProfileFixture])
+    client.setOnboarding({ schemaVersion: 1, language: 'zh', completed: true })
+    await renderApp(client)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: '编辑浓缩' }))
+    await screen.findByRole('heading', { name: '编辑饮品', level: 1 })
+    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '  \n  ' } })
+    fireEvent.change(screen.getByLabelText('标签'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
+    await screen.findByRole('button', { name: /Adaptive v2/ })
+    fireEvent.click(screen.getByRole('button', { name: '保存饮品' }))
+
+    expect(await screen.findByRole('heading', { name: '浓缩', level: 1 })).toBeTruthy()
+    expect((client.readDrinks() as DrinkStore).coverFlow[0].translations.zh).toEqual({ name: '浓缩', tags: [] })
+    const activeCard = document.querySelector('.drink-card.active')
+    const homeDescription = activeCard?.querySelector('.drink-title p')
+    const homeTags = activeCard?.querySelector('.drink-tags')
+    expect(homeDescription).not.toBeNull()
+    expect(homeDescription?.textContent).toBe('')
+    expect(homeTags).not.toBeNull()
+    expect(homeTags?.children).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: '整理饮品' }))
+    const organizeCard = await screen.findByRole('article', { name: '浓缩，当前位置 1' })
+    const organizeDescription = organizeCard.querySelector('.organize-card-copy p')
+    expect(organizeDescription).not.toBeNull()
+    expect(organizeDescription?.textContent).toBe('')
   })
   it('无关编辑不会丢弃非自定义粉碗上已有的 basketNote', async () => {
     const client = fakeClient()
@@ -2708,12 +2733,12 @@ describe('P05 饮品分享', () => {
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
   })
 
-  it('新建向导分享未通过校验的草稿时在对话框内提示，不跳步也不关窗，补齐后可分享', async () => {
+  it('新建草稿无介绍和标签时仍可保存分享文件，空介绍不会写入分享内容', async () => {
     const client = fakeClient()
     client.getSkinServerStatus.mockResolvedValue({ serving: true, port: 24800 })
     await openNewWizardForShare(client)
     fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '早安浓缩' } })
-    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '有效的介绍。' } })
+    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '  \n  ' } })
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     fireEvent.click(screen.getByRole('button', { name: '下一步' }))
     await screen.findByRole('button', { name: /Adaptive v2/ })
@@ -2721,40 +2746,16 @@ describe('P05 饮品分享', () => {
     fireEvent.click(screen.getByRole('button', { name: '分享饮品' }))
     const dialog = await screen.findByRole('dialog', { name: '分享饮品' })
     fireEvent.click(within(dialog).getByRole('button', { name: /保存分享文件到本地/ }))
+
     await waitFor(() => expect(client.openExternal).toHaveBeenCalledTimes(1))
     const snapshot = parseShareSnapshot(client.readShareDownload())
     expect(snapshot).not.toBeNull()
-    expect(((JSON.parse(snapshot!.payload) as { drink: { translations: { zh: { name: string } } } }).drink.translations.zh.name)).toBe('早安浓缩')
-    fireEvent.click(within(dialog).getByRole('button', { name: '关闭分享' }))
-    expect(screen.queryByRole('dialog', { name: '分享饮品' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: '01饮品介绍' }))
-    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
-    await screen.findByRole('button', { name: /Adaptive v2/ })
-    fireEvent.click(screen.getByRole('button', { name: '分享饮品' }))
-    const retryDialog = await screen.findByRole('dialog', { name: '分享饮品' })
-    fireEvent.click(within(retryDialog).getByRole('button', { name: /保存分享文件到本地/ }))
-
-    // 反馈：校验失败在对话框内给出明确错误，不静默关窗、不跳步
-    expect((await within(retryDialog).findByRole('alert')).textContent).toBe('请至少用一种语言填写饮品名称和介绍。')
-    expect(screen.getByRole('dialog', { name: '分享饮品' })).toBeTruthy()
-    expect(screen.getByText('3 / 3')).toBeTruthy()
-    expect(client.openExternal).toHaveBeenCalledTimes(1)
-
-    // 补齐介绍后再次分享成功
-    fireEvent.click(within(retryDialog).getByRole('button', { name: '关闭分享' }))
-    fireEvent.click(screen.getByRole('button', { name: '01饮品介绍' }))
-    fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '补齐的介绍。' } })
-    fireEvent.click(screen.getByRole('button', { name: '03选择曲线' }))
-    await screen.findByRole('button', { name: /Adaptive v2/ })
-    fireEvent.click(screen.getByRole('button', { name: '分享饮品' }))
-    const thirdDialog = await screen.findByRole('dialog', { name: '分享饮品' })
-    fireEvent.click(within(thirdDialog).getByRole('button', { name: /保存分享文件到本地/ }))
-    await waitFor(() => expect(client.openExternal).toHaveBeenCalledTimes(2))
+    const share = JSON.parse(snapshot!.payload) as { drink: { translations: { zh: { name: string; description?: string; tags: string[] } } } }
+    expect(share.drink.translations.zh).toEqual({ name: '早安浓缩', tags: [] })
+    expect(within(dialog).queryByRole('alert')).toBeNull()
   })
 
-  it('扫码下载时草稿未通过校验同样在对话框内提示，不写快照', async () => {
+  it('扫码下载同样接受只有名称的草稿并生成有效快照', async () => {
     const client = fakeClient()
     client.getSkinServerStatus.mockResolvedValue({ serving: true, port: 24800 })
     await openNewWizardForShare(client)
@@ -2767,10 +2768,13 @@ describe('P05 饮品分享', () => {
     const dialog = await screen.findByRole('dialog', { name: '分享饮品' })
     fireEvent.click(within(dialog).getByRole('button', { name: /手机扫码下载/ }))
 
-    expect((await within(dialog).findByRole('alert')).textContent).toBe('请至少用一种语言填写饮品名称和介绍。')
-    expect(screen.getByRole('dialog', { name: '分享饮品' })).toBeTruthy()
-    expect(client.setStore).not.toHaveBeenCalledWith('easy-mode', 'shareDownload', expect.anything())
-    expect(within(dialog).queryByRole('img', { name: '下载二维码' })).toBeNull()
+    await waitFor(() => expect(client.setStore).toHaveBeenCalledWith('easy-mode', 'shareDownload', expect.anything()))
+    const snapshot = parseShareSnapshot(client.readShareDownload())
+    expect(snapshot).not.toBeNull()
+    const share = JSON.parse(snapshot!.payload) as { drink: { translations: { zh: { name: string; description?: string; tags: string[] } } } }
+    expect(share.drink.translations.zh).toEqual({ name: '早安浓缩', tags: [] })
+    expect(within(dialog).queryByRole('alert')).toBeNull()
+    expect(await within(dialog).findByRole('img', { name: '下载二维码' })).toBeTruthy()
   })
 
   it('手机扫码下载：写入 10 分钟固定快照并显示二维码，新分享使旧快照失效', async () => {
