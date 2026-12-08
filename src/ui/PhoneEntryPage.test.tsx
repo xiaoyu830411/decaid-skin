@@ -172,6 +172,19 @@ describe('PhoneEntryPage', () => {
     expect(client.setStore).not.toHaveBeenCalled()
   })
 
+  it('介绍为纯空白且标签清空时仍可传回，空介绍省略且标签保存为空数组', async () => {
+    const client = fakeClient({ session: openSession() })
+    await renderPage(client)
+    fireEvent.change(await screen.findByLabelText('一句话介绍'), { target: { value: '  \n  ' } })
+    fireEvent.change(screen.getByLabelText('标签'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '传回平板' }))
+
+    expect(await screen.findByText('已传回平板，请在平板上确认并保存。')).toBeTruthy()
+    const written = parsePhoneEntrySession(client.setStore.mock.calls[0][2])
+    expect(written).not.toBeNull()
+    expect(written!.draft?.drink.translations.zh).toEqual({ name: '临时饮品', tags: [] })
+  })
+
   it('提交写回 submitted 会话并显示成功', async () => {
     const slot: SessionSlot = { session: openSession() }
     const client = fakeClient(slot)

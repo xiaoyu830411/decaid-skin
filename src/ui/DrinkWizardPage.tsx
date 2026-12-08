@@ -129,7 +129,7 @@ function sourceTagArrays(source?: { translations: DrinkTranslations }): Partial<
 }
 
 function isCompleteTranslation(content: DrinkTranslation | TranslationDraft | undefined): boolean {
-  return Boolean(content?.name?.trim() && content.description?.trim())
+  return Boolean(content?.name?.trim())
 }
 
 function hasMultipleLanguages(drink: Drink | undefined): boolean {
@@ -1061,9 +1061,6 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, initialSte
     const savedDefaultLanguage = completeLanguages.includes(defaultLanguage) ? defaultLanguage : completeLanguages[0] ?? defaultLanguage
     if (!activeTranslations.some((translation) => translation.name)) {
       return fail(t('wizard.nameRequired'), 1, 'name')
-    }
-    if (completeLanguages.length === 0) {
-      return fail(t('wizard.descriptionRequired'), 1, 'translations')
     }
     const recommendedExtractionSeconds = recommendedTimeEnabled
       ? { min: Number(recommendedMin), max: Number(recommendedMax) }

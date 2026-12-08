@@ -824,6 +824,7 @@ html.app-viewport-active #root {
 
 .drink-title p {
   max-width: 16em;
+  min-height: 1.65em;
   margin: 16px 0 0;
   overflow: hidden;
   color: #514c45;
@@ -4333,6 +4334,7 @@ html.app-viewport-active #root {
 }
 
 .organize-card-copy p {
+  min-height: 1.5em;
   overflow: hidden;
   color: var(--muted);
   font-size: 12px;
