@@ -13,7 +13,6 @@
   --chart-flow: #258fb8;
   --chart-temperature: #8e7b6d;
   --chart-output: #219878;
-  --chart-target: #506c77;
   --radius: 18px;
   --touch: 64px;
   --home-top-inset: 16px;
@@ -1191,9 +1190,11 @@ html.app-viewport-active #root {
 .profile-preview .profile-duration {
   display: block;
   margin-top: 3px;
+  overflow: hidden;
   color: #5b554d;
   font-size: 10px;
   font-weight: 400;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1711,14 +1712,107 @@ html.app-viewport-active #root {
   color: var(--chart-output);
 }
 
-.chart-legend .legend-target {
-  color: var(--chart-target);
-  opacity: .72;
+.chart-header-controls {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
 }
 
-.chart-legend .legend-target::before {
+.chart-legend .legend-actual,
+.chart-legend .legend-plan-target,
+.chart-legend .legend-machine-target {
+  color: rgba(29, 29, 29, .58);
+}
+
+.chart-legend .legend-plan-target::before,
+.chart-legend .legend-machine-target::before {
   height: 1px;
-  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px);
+  background: repeating-linear-gradient(90deg, currentColor 0 10px, transparent 10px 16px);
+}
+
+.chart-legend .legend-machine-target::before {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 9px);
+}
+
+.chart-range-viewport {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.chart-range-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.chart-range-layer-full-plan {
+  z-index: 2;
+  background: var(--page-bg, #f4efe6);
+}
+
+.chart-range-viewport.is-animating .chart-range-layer-full-plan {
+  position: absolute;
+  inset: 0;
+}
+
+.chart-range-viewport.is-animating .chart-range-layer {
+  pointer-events: none;
+}
+
+.chart-range-layer-full-plan.is-entering {
+  animation: chart-range-full-enter 280ms cubic-bezier(.22, .61, .36, 1) both;
+  will-change: transform;
+}
+
+.chart-range-layer-full-plan.is-exiting {
+  animation: chart-range-full-exit 280ms cubic-bezier(.22, .61, .36, 1) both;
+  will-change: transform;
+}
+
+@keyframes chart-range-full-enter {
+  from { transform: translate3d(100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes chart-range-full-exit {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+.chart-range-arrow {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  right: -16px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--drink-accent, #52765f);
+}
+
+.chart-range-arrow svg {
+  width: 28px;
+  height: 28px;
+}
+
+.chart-range-arrow:disabled {
+  opacity: .45;
+}
+
+.chart-range-arrow ~ .shot-history-readout {
+  right: 76px;
+  max-width: calc(100% - 140px);
 }
 
 .extraction-chart-stage {
@@ -5215,6 +5309,13 @@ html.app-viewport-active #root {
   overflow: hidden;
 }
 
+/* 右移箭头使用既有外侧留白，不扩大页面的可见布局或横向滚动区。 */
+.history-shell,
+.history-body {
+  overflow: clip;
+  overflow-clip-margin: 10px;
+}
+
 .history-list-panel {
   display: flex;
   flex-direction: column;
@@ -5395,6 +5496,12 @@ html.app-viewport-active #root {
   overflow-y: auto;
 }
 
+/* 补偿新增的 10px 右内边距，普通详情的曲线视口位置与宽度保持不变。 */
+.history-detail:not(.is-fullscreen) {
+  margin-right: -10px;
+  padding-right: 16px;
+}
+
 /* 同一详情 DOM 直接切换为应用内全屏；低于 45 的弹窗层，保留其上的分享与报告。 */
 .history-detail.is-fullscreen {
   position: fixed;
@@ -5485,6 +5592,16 @@ html.app-viewport-active #root {
 
   .history-summary .extraction-summary-metrics strong {
     font-size: 28px;
+  }
+
+  .history-chart .extraction-chart-top {
+    align-items: flex-start;
+  }
+
+  .history-chart .chart-header-controls,
+  .history-chart .chart-legend {
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
 }
 
@@ -6307,6 +6424,58 @@ html.app-viewport-active #root {
   width: 100%;
   height: 100%;
   min-height: 100px;
+}
+
+.plan-chart-region {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.plan-chart-legend {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  margin: 4px 0;
+}
+
+.plan-chart-legend .chart-legend {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.plan-chart-region > .extraction-chart-svg {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 150px;
+}
+
+.profile-draft-preview {
+  flex: 0 0 auto;
+  margin: 0 0 16px;
+  padding: 8px 12px 4px;
+  border: 1px solid rgba(29, 29, 29, .08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .24);
+}
+
+.profile-draft-preview > .extraction-chart-svg {
+  height: 220px;
+  min-height: 180px;
+}
+
+.chart-empty {
+  display: grid;
+  flex: 1 1 0;
+  min-height: 80px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  place-items: center;
+  text-align: center;
 }
 
 .free-profile-specs {

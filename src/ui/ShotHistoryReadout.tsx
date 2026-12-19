@@ -1,26 +1,27 @@
 import { useTranslation } from 'react-i18next'
-import type { ScaleSnapshot } from '../decaid/client'
 import { formatShotDecimal as decimal, formatShotDuration as duration } from '../shots/format'
-import type { ShotChartFrame } from './ShotChart'
+import type { ShotChartFrame, ShotChartScaleFrame } from './ShotChart'
 
 interface ShotHistoryReadoutProps {
   selectedElapsed: number
   historyStart: number
   frames: ShotChartFrame[]
-  scaleFrames: ScaleSnapshot[]
+  scaleFrames: ShotChartScaleFrame[]
 }
 
 export function ShotHistoryReadout({ selectedElapsed, historyStart, frames, scaleFrames }: ShotHistoryReadoutProps) {
   const { t } = useTranslation()
-  const cutoff = historyStart + selectedElapsed * 1000
+  const elapsedSeconds = (frame: ShotChartFrame | ShotChartScaleFrame) => Number.isFinite(frame.elapsedMs)
+    ? (frame.elapsedMs as number) / 1000
+    : (Date.parse(frame.timestamp ?? '') - historyStart) / 1000
   const machine = frames.reduce<ShotChartFrame | undefined>((latest, frame) => {
-    const timestamp = Date.parse(frame.timestamp ?? '')
+    const elapsed = elapsedSeconds(frame)
     return (frame.substate === 'preinfusion' || frame.substate === 'pouring')
-      && Number.isFinite(timestamp) && timestamp <= cutoff ? frame : latest
+      && Number.isFinite(elapsed) && elapsed <= selectedElapsed ? frame : latest
   }, undefined)
-  const scale = scaleFrames.reduce<ScaleSnapshot | undefined>((latest, frame) => {
-    const timestamp = Date.parse(frame.timestamp)
-    return Number.isFinite(timestamp) && timestamp <= cutoff ? frame : latest
+  const scale = scaleFrames.reduce<ShotChartScaleFrame | undefined>((latest, frame) => {
+    const elapsed = elapsedSeconds(frame)
+    return Number.isFinite(elapsed) && elapsed <= selectedElapsed ? frame : latest
   }, undefined)
 
   return (

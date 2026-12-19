@@ -1519,7 +1519,7 @@ export function DrinkWizardPage({ client, currentDrink, editingDrink, initialSte
                       <span>{t(`wizard.beverage.${record.profile.beverage_type}`)}</span>
                       <small className="wizard-profile-description">{record.profile.notes.trim() || t('wizard.profileNoDescription')}</small>
                     </span>
-                    <ProfileSparkline profile={record.profile} color="currentColor" />
+                    <ProfileSparkline profile={record.profile} />
                     <span className="wizard-profile-state">
                       {favoritesSet.has(record.id) && <span className="wizard-profile-favorite" role="img" aria-label={t('wizard.profileFavorite')}><HeartIcon filled /></span>}
                       {!importedProfile && profileId === record.id && <CheckCircleIcon />}

@@ -13,6 +13,7 @@ import { useModalFocus } from './useModalFocus'
 import { BackButton } from './BackButton'
 import { ImportShareDialog } from './ImportShareDialog'
 import { isTagListValid, parseTagInput } from './tagInput'
+import { PlanChart } from './PlanChart'
 
 const log = createLogger('info')
 
@@ -932,6 +933,12 @@ export function ProfileEditorDialog({ mode, initial, existingRecords, currentDri
               <div><h3>{t('free.editor.stages')}</h3><p>{t('free.editor.stageHint')}</p></div>
               <button type="button" className="text-button wizard-action add-stage-button" disabled={saving || profile.steps.length >= 100} onClick={() => addStep(activeStep)}><PlusIcon />{t('free.editor.addStage')}</button>
             </div>
+            <PlanChart
+              profile={profile}
+              regionLabel={t('extraction.draftPreview')}
+              invalidMessage={t('extraction.invalidDraftPreview')}
+              className="profile-draft-preview"
+            />
             <div ref={stageStripRef} className="profile-stage-strip" role="list" aria-label={t('free.editor.stageCards')}>
               {profile.steps.map((item, index) => {
                 const number = index + 1

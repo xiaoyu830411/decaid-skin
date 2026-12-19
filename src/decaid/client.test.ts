@@ -190,7 +190,45 @@ describe('DecaidClient', () => {
   })
 
 
-  it('蒸气快照解析整数蒸气温度，非法温度帧不会送达', () => {
+  it('压力、流量和机器目标字段非法时只降级对应字段，其余实测仍送达', () => {
+    const socket = {
+      onmessage: null as ((event: { data: unknown }) => void) | null,
+      onopen: null as ((event: unknown) => void) | null,
+      onerror: null as ((event: unknown) => void) | null,
+      onclose: null as ((event: unknown) => void) | null,
+      close: vi.fn(),
+    }
+    const onSnapshot = vi.fn()
+    const client = new DecaidClient({
+      fetchImpl: fakeFetch([], () => ({ ok: true, status: 200 })),
+      webSocketFactory: () => socket,
+    })
+    client.subscribeMachineSnapshots(onSnapshot)
+    const frame = {
+      timestamp: '2026-11-14T08:00:00.000Z',
+      state: { state: 'espresso', substate: 'pouring' },
+      pressure: 9.1,
+      flow: 2.5,
+      targetPressure: 9,
+      targetFlow: 2.5,
+      mixTemperature: 93.2,
+      profileFrame: 1,
+    }
+
+    socket.onmessage?.({ data: JSON.stringify({ ...frame, targetPressure: 17 }) })
+    socket.onmessage?.({ data: JSON.stringify({ ...frame, pressure: 17, flow: -1, targetFlow: 16.1 }) })
+
+    expect(onSnapshot).toHaveBeenCalledTimes(2)
+    expect(onSnapshot.mock.calls[0][0]).toEqual(expect.objectContaining({
+      pressure: 9.1, flow: 2.5, targetPressure: null, targetFlow: 2.5, mixTemperature: 93.2,
+    }))
+    expect(onSnapshot.mock.calls[1][0]).toEqual(expect.objectContaining({
+      pressure: null, flow: null, targetPressure: 9, targetFlow: null, mixTemperature: 93.2,
+    }))
+  })
+
+
+  it('蒸气快照解析整数蒸气温度，非法目标或蒸气温度只降级对应字段', () => {
     const socket = {
       onmessage: null as ((event: { data: unknown }) => void) | null,
       onopen: null as ((event: unknown) => void) | null,
@@ -216,11 +254,17 @@ describe('DecaidClient', () => {
     socket.onmessage?.({ data: JSON.stringify({ ...frame, steamTemperature: 150.5 }) })
     socket.onmessage?.({ data: JSON.stringify({ ...frame, targetMixTemperature: 111 }) })
 
-    expect(onSnapshot).toHaveBeenCalledTimes(1)
-    expect(onSnapshot).toHaveBeenCalledWith({
+    expect(onSnapshot).toHaveBeenCalledTimes(3)
+    expect(onSnapshot).toHaveBeenNthCalledWith(1, {
       state: 'steam', substate: 'pouring', timestamp: frame.timestamp,
       pressure: 1.4, flow: 0.8, steamTemperature: 150, targetMixTemperature: 75, groupTemperature: null,
     })
+    expect(onSnapshot).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      pressure: 1.4, flow: 0.8, steamTemperature: null, targetMixTemperature: 75,
+    }))
+    expect(onSnapshot).toHaveBeenNthCalledWith(3, expect.objectContaining({
+      pressure: 1.4, flow: 0.8, steamTemperature: 150, targetMixTemperature: null,
+    }))
   })
 
 

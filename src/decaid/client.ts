@@ -102,30 +102,40 @@ function optionalNumber(
   return value
 }
 
-function parseMachineStateSnapshot(value: unknown): MachineStateSnapshot | null {
+function parseMachineStateSnapshot(
+  value: unknown,
+  onDegraded: (field: string) => void = () => {},
+): MachineStateSnapshot | null {
   if (!isRecord(value) || !isRecord(value.state) || !isMachineState(value.state.state)) return null
   const substate = value.state.substate
   if (typeof substate !== 'string' || substate.length < 1 || substate.length > 64) return null
   const timestamp = value.timestamp
-  if (timestamp !== undefined && (typeof timestamp !== 'string' || timestamp.length > 64 || !Number.isFinite(Date.parse(timestamp)))) return null
-  const pressure = optionalNumber(value.pressure, -0.5, 16)
-  const flow = optionalNumber(value.flow, 0, 16)
-  const targetPressure = optionalNumber(value.targetPressure, 0, 16)
-  const targetFlow = optionalNumber(value.targetFlow, 0, 16)
-  const mixTemperature = optionalNumber(value.mixTemperature, 0, 110)
+  const invalidTimestamp = timestamp !== undefined
+    && (typeof timestamp !== 'string' || timestamp.length > 64 || !Number.isFinite(Date.parse(timestamp)))
+  if (invalidTimestamp) onDegraded('timestamp')
+  const degrade = (
+    parsed: number | null | undefined | typeof INVALID_OPTIONAL_NUMBER,
+    field: string,
+  ) => {
+    if (parsed !== INVALID_OPTIONAL_NUMBER) return parsed
+    onDegraded(field)
+    return null
+  }
+  const pressure = degrade(optionalNumber(value.pressure, -0.5, 16), 'pressure')
+  const flow = degrade(optionalNumber(value.flow, 0, 16), 'flow')
+  const targetPressure = degrade(optionalNumber(value.targetPressure, 0, 16), 'targetPressure')
+  const targetFlow = degrade(optionalNumber(value.targetFlow, 0, 16), 'targetFlow')
+  const mixTemperature = degrade(optionalNumber(value.mixTemperature, 0, 110), 'mixTemperature')
   const parsedGroupTemperature = optionalNumber(value.groupTemperature, 0, 110)
   const groupTemperature = typeof parsedGroupTemperature === 'number' ? parsedGroupTemperature : null
-  const targetMixTemperature = optionalNumber(value.targetMixTemperature, 0, 110)
-  const steamTemperature = optionalNumber(value.steamTemperature, 0, 200, true)
-  const profileFrame = optionalNumber(value.profileFrame, 0, 255, true)
-  if (pressure === INVALID_OPTIONAL_NUMBER || flow === INVALID_OPTIONAL_NUMBER
-    || targetPressure === INVALID_OPTIONAL_NUMBER || targetFlow === INVALID_OPTIONAL_NUMBER
-    || mixTemperature === INVALID_OPTIONAL_NUMBER || targetMixTemperature === INVALID_OPTIONAL_NUMBER
-    || steamTemperature === INVALID_OPTIONAL_NUMBER || profileFrame === INVALID_OPTIONAL_NUMBER) return null
+  if (parsedGroupTemperature === INVALID_OPTIONAL_NUMBER) onDegraded('groupTemperature')
+  const targetMixTemperature = degrade(optionalNumber(value.targetMixTemperature, 0, 110), 'targetMixTemperature')
+  const steamTemperature = degrade(optionalNumber(value.steamTemperature, 0, 200, true), 'steamTemperature')
+  const profileFrame = degrade(optionalNumber(value.profileFrame, 0, 255, true), 'profileFrame')
   return {
     state: value.state.state,
     substate,
-    ...(timestamp === undefined ? {} : { timestamp: timestamp as string }),
+    ...(timestamp === undefined || invalidTimestamp ? {} : { timestamp: timestamp as string }),
     ...(pressure === undefined ? {} : { pressure }),
     ...(flow === undefined ? {} : { flow }),
     ...(targetPressure === undefined ? {} : { targetPressure }),
@@ -986,7 +996,9 @@ export class DecaidClient {
 
   async getMachineState(): Promise<MachineStateSnapshot> {
     const body = await this.requestJson('GET', '/api/v1/machine/state')
-    const snapshot = parseMachineStateSnapshot(body)
+    const snapshot = parseMachineStateSnapshot(body, (field) => {
+      this.log.warn('degrade invalid machine state field', { field, transport: 'rest' })
+    })
     if (!snapshot) {
       this.log.error('invalid machine state snapshot', { payload: JSON.stringify(body) })
       throw new Error('machine state snapshot is invalid')
@@ -1051,7 +1063,9 @@ export class DecaidClient {
           })
           return
         }
-        const snapshot = parseMachineStateSnapshot(body)
+        const snapshot = parseMachineStateSnapshot(body, (field) => {
+          this.log.warn('degrade invalid machine snapshot field', { field, transport: 'websocket', url })
+        })
         if (!snapshot) {
           this.log.warn('ignore invalid machine snapshot frame', { payload: JSON.stringify(body) })
           return

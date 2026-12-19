@@ -650,6 +650,33 @@ describe('Home 封面流', () => {
     expect(tags.children[0]?.getAttribute('title')).toBe('Alpha')
   })
 
+  it('当前饮品紧凑预览仅画计划压力与流量：通道色、10 6 长虚线、.32 透明度且无坐标轴', async () => {
+    const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
+    const firstStep = profileFixtures[0].profile.steps[0]
+    client.getProfiles.mockResolvedValue([{
+      ...profileFixtures[0],
+      profile: {
+        ...profileFixtures[0].profile,
+        steps: [
+          { ...firstStep, name: 'Flow', pump: 'flow', transition: 'fast', seconds: 10, flow: 4, pressure: undefined },
+          { ...firstStep, name: 'Pressure', pump: 'pressure', transition: 'fast', seconds: 20, pressure: 9, flow: undefined },
+        ],
+      },
+    }])
+    await renderHome(client)
+
+    const curve = await screen.findByRole('img', { name: 'Default 曲线预览：2 个阶段，设定 30 秒' })
+    expect(curve.querySelectorAll('path')).toHaveLength(2)
+    const pressure = curve.querySelector('.pressure-path') as SVGPathElement
+    const flow = curve.querySelector('.flow-path') as SVGPathElement
+    expect(pressure.getAttribute('stroke')).toBe('var(--chart-pressure)')
+    expect(pressure.getAttribute('stroke-dasharray')).toBe('10 6')
+    expect(Number(pressure.getAttribute('stroke-opacity'))).toBe(0.32)
+    expect(flow.getAttribute('stroke')).toBe('var(--chart-flow)')
+    expect(flow.getAttribute('stroke-dasharray')).toBe('10 6')
+    expect(Number(flow.getAttribute('stroke-opacity'))).toBe(0.32)
+  })
+
   it('配方区展示真实曲线名称，并按 steps 的阶段时长与压力绘制预览', async () => {
     const client = fakeClient(Promise.resolve({ state: 'idle', substate: 'idle' }))
     const firstStep = profileFixtures[0].profile.steps[0]
@@ -669,7 +696,8 @@ describe('Home 封面流', () => {
 
     expect(await screen.findByText('Two stage')).toBeTruthy()
     const curve = screen.getByRole('img', { name: 'Two stage 曲线预览：2 个阶段，设定 30 秒' })
-    expect(curve.querySelector('.pressure-path')?.getAttribute('d')).toBe('M0 79 L240 79 L720 189')
+    expect(curve.querySelector('.pressure-path')?.getAttribute('d')).toBe('M0 244 L240 79 L240 79 L720 189')
+    expect(curve.querySelector('.flow-path')?.getAttribute('d')).toBe('')
     expect(screen.getByText('2 个阶段 · 设定 30 秒')).toBeTruthy()
   })
 
@@ -691,8 +719,8 @@ describe('Home 封面流', () => {
     await renderHome(client)
 
     const curve = await screen.findByRole('img', { name: 'Mixed pumps 曲线预览：2 个阶段，设定 30 秒' })
-    expect(curve.querySelector('.pressure-path')?.getAttribute('d')).toBe('M240 79 L720 79')
-    expect(curve.querySelector('.flow-path')?.getAttribute('d')).toBe('M0 68 L240 68')
+    expect(curve.querySelector('.pressure-path')?.getAttribute('d')).toBe('M240 244 L720 79')
+    expect(curve.querySelector('.flow-path')?.getAttribute('d')).toBe('M0 244 L240 68')
   })
 
   it('真实目标值超出默认刻度时扩展预览范围，不裁剪曲线', async () => {
@@ -704,8 +732,8 @@ describe('Home 封面流', () => {
         ...profileFixtures[0].profile,
         title: 'High targets',
         steps: [
-          { ...firstStep, pump: 'flow', seconds: 10, pressure: undefined, flow: 8 },
-          { ...firstStep, pump: 'pressure', seconds: 20, pressure: 14, flow: undefined },
+          { ...firstStep, pump: 'flow', transition: 'fast', seconds: 10, pressure: undefined, flow: 8 },
+          { ...firstStep, pump: 'pressure', transition: 'fast', seconds: 20, pressure: 12, flow: undefined },
         ],
       },
     }

@@ -40,6 +40,13 @@ const pouring: MachineStateSnapshot = {
   profileFrame: 1,
 }
 
+// jsdom 没有 AnimationEvent，React 18 因此注册 WebKit 前缀的动画事件。
+function fireRangeAnimationEnd(element: Element, animationName: string) {
+  const event = new Event('webkitAnimationEnd', { bubbles: true })
+  Object.defineProperty(event, 'animationName', { value: animationName })
+  fireEvent(element, event)
+}
+
 function shotEvent(overrides: Partial<ShotStateEvent> = {}): ShotStateEvent {
   return {
     event: 'state',
@@ -145,7 +152,25 @@ async function renderPage(
   return { client, onReturn, update }
 }
 
-afterEach(cleanup)
+async function renderReadyPage(
+  client: ReturnType<typeof fakeClient>,
+  firstSnapshot: MachineStateSnapshot = pouring,
+) {
+  const page = await renderPage(client, {
+    ...pouring,
+    state: 'preheating',
+    substate: 'preheating',
+    timestamp: '2026-11-14T07:59:59.000Z',
+  })
+  await screen.findByRole('heading', { name: '浓缩', level: 1 })
+  page.update(firstSnapshot)
+  return page
+}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('萃取详情页', () => {
   it.each([
@@ -347,7 +372,7 @@ describe('萃取详情页', () => {
     const { client, update } = await renderPage()
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
 
-    act(() => client.emitShotState(shotEvent()))
+    act(() => client.emitShotState(shotEvent({ machineSubstate: 'pouring', profileFrame: 1 })))
     update({ ...pouring, timestamp: '2026-11-14T08:00:06.400Z' })
     await waitFor(() => expect(document.querySelectorAll('.extraction-summary-metrics > div')[3].textContent).toBe('时长00:06'))
 
@@ -369,6 +394,47 @@ describe('萃取详情页', () => {
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
     await waitFor(() => expect(metrics[3].textContent).toBe('时长00:10'))
     expect(metrics[3].textContent).not.toContain('00:12')
+  })
+
+  it('顶部时长从首个 pouring 开始，不计入 preinfusion 的 shotState 和快照', async () => {
+    const client = fakeClient()
+    const { update } = await renderPage(client, {
+      ...pouring,
+      state: 'preheating',
+      substate: 'preheating',
+      timestamp: '2026-11-14T07:59:59.000Z',
+    })
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    const metric = () => document.querySelectorAll('.extraction-summary-metrics > div')[3]
+    const preinfusionEvent = (timestamp: string) => shotEvent({
+      timestamp,
+      machineSubstate: 'preinfusion',
+      profileFrame: 0,
+    })
+
+    act(() => client.emitShotState(preinfusionEvent('2026-11-14T08:00:00.000Z')))
+    update({ ...pouring, substate: 'preinfusion', profileFrame: 0, timestamp: '2026-11-14T08:00:00.000Z' })
+    act(() => client.emitShotState(preinfusionEvent('2026-11-14T08:00:02.000Z')))
+    update({ ...pouring, substate: 'preinfusion', profileFrame: 0, timestamp: '2026-11-14T08:00:02.000Z' })
+    act(() => client.emitShotState(shotEvent({
+      timestamp: '2026-11-14T08:00:03.000Z',
+      machineSubstate: 'pouring',
+      profileFrame: 1,
+    })))
+    update({ ...pouring, timestamp: '2026-11-14T08:00:03.000Z', profileFrame: 1 })
+    update({ ...pouring, timestamp: '2026-11-14T08:00:14.000Z', profileFrame: 1 })
+    await waitFor(() => expect(metric().textContent).toBe('时长00:11'))
+
+    act(() => client.emitShotState(shotEvent({
+      event: 'decision',
+      timestamp: '2026-11-14T08:00:14.000Z',
+      state: 'stopping',
+      machineSubstate: 'pouringDone',
+      profileFrame: 1,
+      decision: { kind: 'stop', reason: 'manualStop', details: null, data: null },
+    })))
+    update({ ...pouring, substate: 'pouringDone', timestamp: '2026-11-14T08:00:14.000Z', profileFrame: 1 })
+    await waitFor(() => expect(metric().textContent).toBe('时长00:11'))
   })
 
   it('萃取结束显示 shotState 的真实停止原因，后续收尾事件不覆盖它', async () => {
@@ -910,6 +976,170 @@ describe('萃取详情页', () => {
     expect(metrics[4].textContent).toContain('出杯液重--暂无秤数据')
   })
 
+  it('首个萃取帧前未取得 Workflow 时，本杯不迟到补出计划', async () => {
+    const client = fakeClient()
+    const pending = deferred<WorkflowSnapshot>()
+    client.getWorkflow.mockReturnValue(pending.promise)
+    await renderPage(client, pouring)
+    expect(document.querySelector('.target-flow-path')?.getAttribute('d')).toBe('')
+
+    pending.resolve(workflow)
+    expect(await screen.findByRole('heading', { name: '浓缩', level: 1 })).toBeTruthy()
+    await waitFor(() => {
+      expect(document.querySelector('.target-flow-path')?.getAttribute('d')).toBe('')
+      expect(document.querySelector('.target-pressure-path')?.getAttribute('d')).toBe('')
+    })
+    expect(document.querySelector('.live-pressure-path')?.getAttribute('d')).not.toBe('')
+  })
+
+  it('首个萃取帧冻结计划，后续 Profile 内容变化不改写本杯曲线', async () => {
+    const client = fakeClient()
+    const editableWorkflow = structuredClone(workflow)
+    client.getWorkflow.mockResolvedValue(editableWorkflow)
+    const { update } = await renderReadyPage(client, { ...pouring, profileFrame: 0 })
+    const chart = await screen.findByRole('img', { name: '实时萃取曲线' })
+    await waitFor(() => expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).not.toBe(''))
+    const frozenPath = chart.querySelector('.target-flow-path')?.getAttribute('d')
+
+    editableWorkflow.profile.steps[0] = { ...editableWorkflow.profile.steps[0], flow: 4 }
+    update({ ...pouring, profileFrame: 0, timestamp: '2026-11-14T08:00:02.000Z' })
+
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).toBe(frozenPath)
+  })
+
+  it('新一杯重新允许冻结当前 Workflow，不复用上一杯计划状态', async () => {
+    const client = fakeClient()
+    const pending = deferred<WorkflowSnapshot>()
+    client.getWorkflow.mockReturnValue(pending.promise)
+    const { update } = await renderPage(client, pouring)
+    pending.resolve(workflow)
+    await screen.findByRole('heading', { name: '浓缩', level: 1 })
+    expect(document.querySelector('.target-flow-path')?.getAttribute('d')).toBe('')
+
+    update({ ...pouring, substate: 'preparingForShot', timestamp: '2026-11-14T08:10:00.000Z' })
+    update({ ...pouring, profileFrame: 0, timestamp: '2026-11-14T08:10:01.000Z' })
+
+    await waitFor(() => expect(document.querySelector('.target-flow-path')?.getAttribute('d')).not.toBe(''))
+  })
+
+  it('运行中使用实际范围，完成后用右缘箭头切换且新一杯恢复默认', async () => {
+    const client = fakeClient()
+    const { update } = await renderReadyPage(client, {
+      ...pouring,
+      profileFrame: 0,
+      timestamp: '2026-11-14T08:00:00.000Z',
+    })
+    update({ ...pouring, profileFrame: 0, timestamp: '2026-11-14T08:00:04.000Z' })
+    const lastTimeLabel = () => {
+      const labels = [...document.querySelectorAll('.time-tick-label')]
+      return labels[labels.length - 1]?.textContent
+    }
+
+    expect(lastTimeLabel()).toBe('4s')
+    expect(screen.queryByRole('button', { name: '显示完整计划' })).toBeNull()
+    expect(screen.getByText('实际')).toBeTruthy()
+    expect(screen.getByText('计划目标')).toBeTruthy()
+    expect(screen.getByText('机器目标')).toBeTruthy()
+
+    act(() => client.emitShotState(shotEvent({
+      event: 'decision', timestamp: '2026-11-14T08:00:04.000Z', state: 'stopping',
+      decision: { kind: 'stop', reason: 'machineEnded', details: null, data: null },
+    })))
+    update({ ...pouring, profileFrame: 0, substate: 'pouringDone', timestamp: '2026-11-14T08:00:04.000Z' })
+
+    screen.getByRole('slider', { name: '查看历史萃取曲线' })
+    expect(lastTimeLabel()).toBe('4s')
+    const showFullPlan = screen.getByRole('button', { name: '显示完整计划' })
+    expect(showFullPlan.querySelector('svg path')?.getAttribute('d')).toBe('m15 18-6-6 6-6')
+    fireEvent.click(showFullPlan)
+    expect(lastTimeLabel()).toBe('30s')
+    const showActual = screen.getByRole('button', { name: '返回实际范围' })
+    expect(showActual.querySelector('svg path')?.getAttribute('d')).toBe('m9 18 6-6-6-6')
+    fireEvent.click(showActual)
+    expect(lastTimeLabel()).toBe('4s')
+    fireEvent.click(screen.getByRole('button', { name: '显示完整计划' }))
+
+    update({ ...pouring, substate: 'preparingForShot', timestamp: '2026-11-14T08:10:00.000Z' })
+    update({ ...pouring, profileFrame: 0, timestamp: '2026-11-14T08:10:01.000Z' })
+    expect(screen.queryByRole('button', { name: '显示完整计划' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '返回实际范围' })).toBeNull()
+    expect(lastTimeLabel()).toBe('1s')
+  })
+
+  it('完整计划整图从右滑入并向右退出，动画锁定箭头且新一杯取消旧图表层', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    const client = fakeClient()
+    const { update } = await renderReadyPage(client, {
+      ...pouring,
+      profileFrame: 0,
+      timestamp: '2026-11-14T08:00:00.000Z',
+    })
+    update({ ...pouring, profileFrame: 0, timestamp: '2026-11-14T08:00:04.000Z' })
+    act(() => client.emitShotState(shotEvent({
+      event: 'decision', timestamp: '2026-11-14T08:00:04.000Z', state: 'stopping',
+      decision: { kind: 'stop', reason: 'machineEnded', details: null, data: null },
+    })))
+    update({ ...pouring, profileFrame: 0, substate: 'pouringDone', timestamp: '2026-11-14T08:00:04.000Z' })
+
+    fireEvent.click(screen.getByRole('button', { name: '显示完整计划' }))
+    const entering = document.querySelector('.chart-range-layer-full-plan')
+    expect(entering?.classList.contains('is-entering')).toBe(true)
+    expect(entering?.getAttribute('aria-hidden')).toBeNull()
+    expect(document.querySelector('.chart-range-layer-actual')?.getAttribute('aria-hidden')).toBe('true')
+    const showActual = screen.getByRole('button', { name: '返回实际范围' }) as HTMLButtonElement
+    expect(showActual.disabled).toBe(true)
+    fireEvent.click(showActual)
+    expect(document.querySelectorAll('.chart-range-layer-full-plan')).toHaveLength(1)
+
+    fireRangeAnimationEnd(entering!, 'chart-range-full-enter')
+    expect(document.querySelector('.chart-range-layer-full-plan')?.classList.contains('is-entering')).toBe(false)
+    expect(document.querySelector('.chart-range-layer-actual')).toBeNull()
+    expect((screen.getByRole('button', { name: '返回实际范围' }) as HTMLButtonElement).disabled).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: '返回实际范围' }))
+    const exiting = document.querySelector('.chart-range-layer-full-plan')
+    expect(exiting?.classList.contains('is-exiting')).toBe(true)
+    expect(exiting?.getAttribute('aria-hidden')).toBe('true')
+    expect(document.querySelector('.chart-range-layer-actual')?.getAttribute('aria-hidden')).toBeNull()
+    fireRangeAnimationEnd(exiting!, 'chart-range-full-exit')
+    expect(document.querySelector('.chart-range-layer-full-plan')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '显示完整计划' }))
+    expect(document.querySelector('.chart-range-layer-full-plan')?.classList.contains('is-entering')).toBe(true)
+    update({ ...pouring, substate: 'preparingForShot', timestamp: '2026-11-14T08:10:00.000Z' })
+    expect(document.querySelectorAll('.extraction-chart-svg')).toHaveLength(1)
+    expect(document.querySelector('.is-entering')).toBeNull()
+  })
+
+  it('减少动态效果时范围直接切换，不创建滑动中间层', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    const client = fakeClient()
+    const { update } = await renderReadyPage(client, { ...pouring, timestamp: '2026-11-14T08:00:00.000Z' })
+    act(() => client.emitShotState(shotEvent({
+      event: 'decision', timestamp: '2026-11-14T08:00:02.000Z', state: 'stopping',
+      decision: { kind: 'stop', reason: 'machineEnded', details: null, data: null },
+    })))
+    update({ ...pouring, substate: 'pouringDone', timestamp: '2026-11-14T08:00:02.000Z' })
+
+    fireEvent.click(screen.getByRole('button', { name: '显示完整计划' }))
+    expect(document.querySelectorAll('.extraction-chart-svg')).toHaveLength(1)
+    expect(document.querySelector('.is-entering')).toBeNull()
+    expect(screen.getByRole('slider', { name: '查看历史萃取曲线' }).getAttribute('aria-valuemax')).toBe('30')
+
+    fireEvent.click(screen.getByRole('button', { name: '返回实际范围' }))
+    expect(document.querySelectorAll('.extraction-chart-svg')).toHaveLength(1)
+    expect(document.querySelector('.is-exiting')).toBeNull()
+    expect(screen.getByRole('slider', { name: '查看历史萃取曲线' }).getAttribute('aria-valuemax')).toBe('2')
+  })
+
   it('实时时间轴按真实秒数扩展，并在停止后锁定实际结束时间', async () => {
     const { client, update } = await renderPage(fakeClient(), {
       ...pouring,
@@ -971,7 +1201,7 @@ describe('萃取详情页', () => {
   })
 
   it('实时与完成页实际温度曲线使用 groupTemperature 和 °C 图例，目标与完成页回读保持原口径', async () => {
-    const { client, update } = await renderPage(fakeClient(), {
+    const { client, update } = await renderReadyPage(fakeClient(), {
       ...pouring,
       profileFrame: 0,
       timestamp: '2026-11-14T08:00:00.000Z',
@@ -1027,7 +1257,7 @@ describe('萃取详情页', () => {
   })
 
   it('按真实快照绘制压力与流速曲线，而不是原型模拟轨迹', async () => {
-    const { update } = await renderPage(fakeClient(), {
+    const { update } = await renderReadyPage(fakeClient(), {
       ...pouring,
       pressure: 4,
       flow: 1,
@@ -1047,8 +1277,8 @@ describe('萃取详情页', () => {
       expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).toBe('M40 236.67 L960 143.33')
     })
     expect(chart.querySelector('.live-flow-path')?.getAttribute('d')).toBe('M40 274 L960 162')
-    expect(chart.querySelector('.target-pressure-path')?.getAttribute('d')).toBe('M2340 120 L6940 120')
-    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).toBe('M40 190 L2340 190')
+    expect(chart.querySelector('.target-pressure-path')?.getAttribute('d')).toBe('M2340 330 L6940 120')
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).toBe('M40 330 L2340 190')
     expect(chart.getAttribute('viewBox')).toBe('0 0 1000 360')
     expect([...chart.querySelectorAll('.pressure-tick-label')].map((element) => element.textContent)).toEqual(['12', '9', '6', '3', '0'])
     expect([...chart.querySelectorAll('.time-tick-label')].map((element) => element.textContent)).toEqual(['0s', '1s', '2s', '3s', '4s'])
@@ -1091,9 +1321,11 @@ describe('萃取详情页', () => {
       ['.live-flow-path', 'var(--chart-flow)'],
       ['.live-temperature-path', 'var(--chart-temperature)'],
       ['.live-output-path', 'var(--chart-output)'],
-      ['.target-pressure-path', 'var(--chart-target)'],
-      ['.target-flow-path', 'var(--chart-target)'],
-      ['.target-temperature-path', 'var(--chart-target)'],
+      ['.target-pressure-path', 'var(--chart-pressure)'],
+      ['.target-flow-path', 'var(--chart-flow)'],
+      ['.target-temperature-path', 'var(--chart-temperature)'],
+      ['.machine-target-pressure-path', 'var(--chart-pressure)'],
+      ['.machine-target-flow-path', 'var(--chart-flow)'],
     ]
     expectedColors.forEach(([selector, color]) => {
       expect(chart.querySelector(selector)?.getAttribute('stroke')).toBe(color)
@@ -1101,7 +1333,7 @@ describe('萃取详情页', () => {
   })
 
   it('实测曲线经过真实采样点并用无过冲三次曲线平滑转折', async () => {
-    const { update } = await renderPage(fakeClient(), {
+    const { update } = await renderReadyPage(fakeClient(), {
       ...pouring,
       pressure: 4,
       flow: 1,
@@ -1293,6 +1525,30 @@ describe('萃取详情页', () => {
     expect(chart.querySelector('.live-output-path')?.getAttribute('d')).toBe(expectedPath)
   })
 
+  it('本杯缺主机时间戳时，秤曲线使用同一本地单调时钟而不混算墙钟', async () => {
+    let now = 1000
+    const monotonic = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const client = fakeClient()
+    const { update } = await renderReadyPage(client, {
+      ...pouring,
+      profileFrame: 0,
+      timestamp: undefined,
+    })
+    act(() => client.emitScale({ timestamp: '2026-11-14T08:00:03.000Z', weight: 4, weightFlow: 1 }))
+    let output = document.querySelector('.live-output-path')?.getAttribute('d') ?? ''
+    expect(output).toMatch(/^M40 /)
+    expect(output).not.toContain('NaN')
+
+    now = 2000
+    update({ ...pouring, profileFrame: 0, timestamp: undefined })
+    now = 2500
+    act(() => client.emitScale({ timestamp: '2026-11-14T08:00:05.000Z', weight: 12, weightFlow: 3 }))
+    output = document.querySelector('.live-output-path')?.getAttribute('d') ?? ''
+    expect(output).toMatch(/L960 [0-9.]+$/)
+    expect(output).not.toContain('NaN')
+    monotonic.mockRestore()
+  })
+
   it('停止后冻结遥测、液重和出杯流速曲线，后续滴液与完成帧不再推动结果', async () => {
     const { client, update } = await renderPage()
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
@@ -1352,20 +1608,20 @@ describe('萃取详情页', () => {
     vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue({
       left: 0, width: 1000, right: 1000, top: 0, bottom: 360, height: 360, x: 0, y: 0, toJSON: () => ({}),
     })
-    fireEvent.click(chart, { clientX: 654 })
+    fireEvent.click(chart, { clientX: 500 })
 
     let readout = screen.getByRole('region', { name: '历史时刻数据' })
-    expect(readout.textContent).toContain('00:04')
+    expect(readout.textContent).toContain('00:02')
     expect(readout.textContent).toContain('压力8.0 bar')
     expect(readout.textContent).toContain('流速3.0 ml/s')
     expect(readout.textContent).toContain('水温94.0°C')
     expect(readout.textContent).toContain('出杯液重12.0 g')
     expect(readout.textContent).not.toContain('20.0 g')
-    expect(chart.querySelector('.history-time-cursor')?.getAttribute('x1')).toBe('654')
+    expect(chart.querySelector('.history-time-cursor')?.getAttribute('x1')).toBe('500')
 
     fireEvent.keyDown(chart, { key: 'ArrowRight' })
     readout = screen.getByRole('region', { name: '历史时刻数据' })
-    expect(readout.textContent).toContain('00:05')
+    expect(readout.textContent).toContain('00:03')
     expect(readout.textContent).toContain('出杯液重20.0 g')
 
     fireEvent.keyDown(chart, { key: 'ArrowLeft' })
@@ -1373,11 +1629,11 @@ describe('萃取详情页', () => {
     fireEvent.keyDown(chart, { key: 'Home' })
     readout = screen.getByRole('region', { name: '历史时刻数据' })
     expect(readout.textContent).toContain('00:00')
-    expect(readout.textContent).toContain('压力--')
+    expect(readout.textContent).toContain('压力9.1 bar')
     expect(readout.textContent).toContain('出杯液重--')
     fireEvent.keyDown(chart, { key: 'End' })
     readout = screen.getByRole('region', { name: '历史时刻数据' })
-    expect(readout.textContent).toContain('00:06')
+    expect(readout.textContent).toContain('00:04')
     expect(readout.textContent).toContain('压力8.0 bar')
     expect(readout.textContent).toContain('出杯液重20.0 g')
   })
@@ -1409,19 +1665,19 @@ describe('萃取详情页', () => {
     })
     fireEvent.pointerDown(chart, { clientX: 40, pointerId: 7, button: 0 })
     expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('00:00')
-    fireEvent.pointerMove(chart, { clientX: 654, pointerId: 7 })
-    expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('00:04')
-    fireEvent.pointerMove(chart, { clientX: 807, pointerId: 7 })
-    expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('00:05')
+    fireEvent.pointerMove(chart, { clientX: 500, pointerId: 7 })
+    expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('00:02')
+    fireEvent.pointerMove(chart, { clientX: 730, pointerId: 7 })
+    expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('00:03')
 
     const cursor = chart.querySelector('.history-time-cursor')
-    expect(cursor?.getAttribute('x1')).toBe('807')
+    expect(cursor?.getAttribute('x1')).toBe('730')
     expect(cursor?.getAttribute('stroke-width')).toBe('1')
     expect(cursor?.getAttribute('stroke-opacity')).toBe('.35')
-    expect(chart.querySelector('.history-time-handle')?.getAttribute('cx')).toBe('807')
-    fireEvent.pointerUp(chart, { clientX: 807, pointerId: 7 })
+    expect(chart.querySelector('.history-time-handle')?.getAttribute('cx')).toBe('730')
+    fireEvent.pointerUp(chart, { clientX: 730, pointerId: 7 })
     fireEvent.pointerMove(chart, { clientX: 960, pointerId: 7 })
-    expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('00:05')
+    expect(screen.getByRole('region', { name: '历史时刻数据' }).textContent).toContain('00:03')
   })
 
   it('秤断开后清除旧液重，收到新测量帧后恢复显示', async () => {
@@ -1440,12 +1696,12 @@ describe('萃取详情页', () => {
   })
 
   it('实测值超过默认刻度时，目标曲线与实测曲线仍使用同一刻度', async () => {
-    await renderPage(fakeClient(), { ...pouring, pressure: 16 })
+    await renderReadyPage(fakeClient(), { ...pouring, pressure: 16 })
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
 
     const chart = await screen.findByRole('img', { name: '实时萃取曲线' })
     expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).toBe('M40 50')
-    expect(chart.querySelector('.target-pressure-path')?.getAttribute('d')).toBe('M9240 172.5 L27640 172.5')
+    expect(chart.querySelector('.target-pressure-path')?.getAttribute('d')).toBe('M9240 330 L27640 172.5')
   })
 
   it('缺水与机器错误显示新手恢复提示，并允许手动返回', async () => {

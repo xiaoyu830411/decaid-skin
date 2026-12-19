@@ -98,6 +98,20 @@ describe('独立历史曲线 PNG 导出', () => {
     expect(result).not.toHaveProperty('base64')
   })
 
+  it('PNG 可跟随完整计划范围，实际样本超过计划时仍全部保留', () => {
+    const completed = { ...detail, timestamp: '2026-11-26T08:09:20' }
+    const actual = buildHistoryChartExportSvg(completed, metadata)
+    const full = buildHistoryChartExportSvg(completed, { ...metadata, chartRange: 'fullPlan' })
+    const labels = (svg: string) => [...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('.time-tick-label')]
+      .map((element) => element.textContent)
+
+    const actualLabels = labels(actual.svg)
+    const fullLabels = labels(full.svg)
+    expect(actualLabels[actualLabels.length - 1]).toBe('10s')
+    expect(fullLabels[fullLabels.length - 1]).toBe('30s')
+    expect(full.svg).toContain('machine-target-pressure-path')
+  })
+
   it('无实际样本时拒绝生成独立图片', () => {
     expect(() => buildHistoryChartExportSvg({ ...detail, measurements: [] }, metadata)).toThrow('noSamples')
   })

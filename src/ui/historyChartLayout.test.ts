@@ -16,8 +16,12 @@ describe('历史曲线压力上限', () => {
     expect(shotPressureMaximum([], [])).toBe(12)
   })
 
-  it('曲线目标压力高于基准时抬升上限', () => {
-    expect(shotPressureMaximum([step({ pressure: 15 })], [])).toBe(15)
+  it('无效计划目标不伪造曲线，也不抬升压力上限', () => {
+    expect(shotPressureMaximum([step({ pump: 'pressure', pressure: 15 })], [])).toBe(12)
+  })
+
+  it('机器目标压力高于基准时抬升上限', () => {
+    expect(shotPressureMaximum([], [{ ...frame(0), targetPressure: 15 }])).toBe(15)
   })
 
   it('真实样本压力高于目标时抬升上限，非数值样本忽略', () => {

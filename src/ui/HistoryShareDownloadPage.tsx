@@ -97,16 +97,19 @@ export function HistoryShareDownloadPage({ token, client }: Props) {
       if (kind === 'image') {
         const png = await exportHistoryChartPng(detail, {
           title,
+          chartRange: state.reference.chartRange,
           startedAtLabel: new Intl.DateTimeFormat(i18n.language, {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
           }).format(new Date(startedAt)),
           legend: [
             { label: t('extraction.flow'), color: 'var(--chart-flow)' },
-            { label: t('extraction.target'), color: 'var(--chart-target)' },
             { label: t('extraction.pressure'), color: 'var(--chart-pressure)' },
             { label: '°C', color: 'var(--chart-temperature)' },
             { label: t('extraction.outputFlow'), color: 'var(--chart-output)' },
+            { label: t('extraction.actual'), color: '#292725' },
+            { label: t('extraction.planTarget'), color: '#292725', dash: '10 6', opacity: 0.5 },
+            { label: t('extraction.machineTarget'), color: '#292725', dash: '4 5', opacity: 0.75 },
           ],
         })
         blob = png.blob

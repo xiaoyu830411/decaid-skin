@@ -788,7 +788,7 @@ export function Home({ client, onNavigate, onEditDrink, onActiveDrinkChange, foc
                     <span>{t('home.profile')}</span>
                     {currentProfile ? (
                       <div className="profile-preview">
-                        <ProfileSparkline profile={currentProfile.profile} color={currentDrink.accentColor} />
+                        <ProfileSparkline profile={currentProfile.profile} />
                         <div>
                           <strong>{displayProfileTitle(currentProfile, i18n.language)}</strong>
                           <small className="profile-duration">

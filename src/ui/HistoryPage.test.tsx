@@ -27,7 +27,7 @@ const nativeShot = {
 }
 
 beforeAll(async () => { i18n = await initI18n('zh') })
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals() })
 
 describe('萃取历史详情分享入口', () => {
   it('从当前选中详情打开分享，并为该记录创建本机浏览器引用', async () => {
@@ -49,6 +49,7 @@ describe('萃取历史详情分享入口', () => {
     render(<I18nextProvider i18n={i18n}><HistoryPage client={client} currentDrink={DEFAULT_DRINK_STORE.coverFlow[0]} onBack={vi.fn()} /></I18nextProvider>)
 
     const shareTrigger = await screen.findByRole('button', { name: '分享萃取记录' })
+    fireEvent.click(screen.getByRole('button', { name: '显示完整计划' }))
     const reportTrigger = screen.getByRole('button', { name: '查看阶段报告' })
     expect(shareTrigger.closest('.history-detail-heading-row')).toBeNull()
     expect(shareTrigger.parentElement).toBe(reportTrigger.parentElement)
@@ -63,6 +64,7 @@ describe('萃取历史详情分享入口', () => {
 
     expect(shareClient.setStore).toHaveBeenCalledWith('easy-mode', 'historyShare', expect.objectContaining({
       shotId: 'shot-history', hasMeasurements: true,
+      chartRange: 'fullPlan',
       pageBackground: DEFAULT_DRINK_STORE.coverFlow[0].themeColor,
     }))
     const reference = vi.mocked(shareClient.setStore).mock.calls[0][2] as { token: string }
@@ -75,6 +77,7 @@ describe('萃取历史详情分享入口', () => {
     await screen.findByRole('img', { name: /手机扫码下载/ })
     expect(shareClient.setStore).toHaveBeenLastCalledWith('easy-mode', 'historyShare', expect.objectContaining({
       shotId: 'shot-history', hasMeasurements: true,
+      chartRange: 'fullPlan',
       pageBackground: DEFAULT_DRINK_STORE.coverFlow[0].themeColor,
     }))
   })
@@ -92,7 +95,9 @@ describe('萃取历史详情温度曲线', () => {
 
   async function renderHistory(client: HistoryClient & Partial<HistoryShareClient>) {
     render(<I18nextProvider i18n={i18n}><HistoryPage client={client} currentDrink={DEFAULT_DRINK_STORE.coverFlow[0]} onBack={vi.fn()} /></I18nextProvider>)
-    return screen.findByRole('region', { name: '萃取记录详情' })
+    const detailRegion = await screen.findByRole('region', { name: '萃取记录详情' })
+    await within(detailRegion).findByRole('heading', { name: profile.title, level: 3 })
+    return detailRegion
   }
 
   it('实际温度曲线使用 groupTemperature 和官方 °C 图例，平均指标与时刻回读仍用 mixTemperature', async () => {
@@ -106,6 +111,91 @@ describe('萃取历史详情温度曲线', () => {
     fireEvent.keyDown(chart, { key: 'Home' })
     const readout = within(detailRegion).getByRole('region', { name: '历史时刻数据' })
     expect(within(readout).getByText('水温').parentElement?.textContent).toContain('93.0°C')
+  })
+
+  it('历史默认实际范围，用右缘箭头切完整计划，并用三种线型说明区分系列', async () => {
+    const detailRegion = await renderHistory(createClient())
+    const chart = await within(detailRegion).findByRole('slider', { name: '完整萃取曲线' })
+    const showFullPlan = within(detailRegion).getByRole('button', { name: '显示完整计划' })
+
+    expect(chart.getAttribute('aria-valuemax')).toBe('1')
+    expect(showFullPlan.classList.contains('chart-range-arrow')).toBe(true)
+    expect(showFullPlan.querySelector('svg path')?.getAttribute('d')).toBe('m15 18-6-6 6-6')
+    expect(within(detailRegion).queryByRole('button', { name: '返回实际范围' })).toBeNull()
+    expect(within(detailRegion).queryByRole('button', { name: '实际范围' })).toBeNull()
+    expect(within(detailRegion).queryByRole('button', { name: '完整计划' })).toBeNull()
+    expect(within(detailRegion).getByText('实际')).toBeTruthy()
+    expect(within(detailRegion).getByText('计划目标')).toBeTruthy()
+    expect(within(detailRegion).getByText('机器目标')).toBeTruthy()
+
+    fireEvent.click(showFullPlan)
+    expect(within(detailRegion).getByRole('slider', { name: '完整萃取曲线' }).getAttribute('aria-valuemax')).toBe('30')
+    const showActual = within(detailRegion).getByRole('button', { name: '返回实际范围' })
+    expect(showActual.querySelector('svg path')?.getAttribute('d')).toBe('m9 18 6-6-6-6')
+    fireEvent.click(showActual)
+    expect(within(detailRegion).getByRole('slider', { name: '完整萃取曲线' }).getAttribute('aria-valuemax')).toBe('1')
+  })
+
+  it('目标范围不可用时隐藏箭头，二者都无时明确无数据', async () => {
+    const withPlan = { ...parseShotRecord(nativeShot)!, measurements: [] }
+    let detailRegion = await renderHistory(createClient(withPlan))
+    let chart = await within(detailRegion).findByRole('img', { name: '完整萃取曲线' })
+    expect(within(detailRegion).queryByRole('button', { name: '返回实际范围' })).toBeNull()
+    expect(within(detailRegion).queryByRole('button', { name: '显示完整计划' })).toBeNull()
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).not.toBe('')
+
+    cleanup()
+    const withoutPlan = {
+      ...withPlan,
+      profile: { ...withPlan.profile, steps: [] },
+    }
+    detailRegion = await renderHistory(createClient(withoutPlan))
+    chart = await within(detailRegion).findByRole('img', { name: '完整萃取曲线' })
+    expect(within(detailRegion).queryByRole('button', { name: '返回实际范围' })).toBeNull()
+    expect(within(detailRegion).queryByRole('button', { name: '显示完整计划' })).toBeNull()
+    expect(within(detailRegion).getByRole('status').textContent).toBe('无曲线数据')
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).toBe('')
+
+    cleanup()
+    const actualDetail = parseShotRecord(nativeShot)!
+    const actualWithoutPlan = { ...actualDetail, profile: { ...actualDetail.profile, steps: [] } }
+    detailRegion = await renderHistory(createClient(actualWithoutPlan))
+    chart = await within(detailRegion).findByRole('slider', { name: '完整萃取曲线' })
+    expect(within(detailRegion).queryByRole('button', { name: '返回实际范围' })).toBeNull()
+    expect(within(detailRegion).queryByRole('button', { name: '显示完整计划' })).toBeNull()
+    expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).not.toBe('')
+    expect(within(detailRegion).queryByRole('status')).toBeNull()
+  })
+
+  it('滑动中切换 Shot 会取消旧图层并恢复新记录的实际范围', async () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    const first = parseShotRecord(nativeShot)!
+    const second = parseShotRecord({
+      ...nativeShot,
+      id: 'shot-history-2',
+      workflow: { profile: { ...profile, title: '第二杯曲线' } },
+    })!
+    const client: HistoryClient & Partial<HistoryShareClient> = {
+      getShots: vi.fn().mockResolvedValue({ items: [first, second], total: 2, limit: 20, offset: 0 }),
+      getShot: vi.fn().mockImplementation((id: string) => Promise.resolve(id === first.id ? first : second)),
+      deleteShot: vi.fn(),
+    }
+    const detailRegion = await renderHistory(client)
+    fireEvent.click(within(detailRegion).getByRole('button', { name: '显示完整计划' }))
+    expect(detailRegion.querySelector('.chart-range-layer-full-plan.is-entering')).not.toBeNull()
+
+    fireEvent.click(screen.getAllByRole('option')[1])
+
+    expect(detailRegion.querySelector('.is-entering')).toBeNull()
+    expect(detailRegion.querySelector('.chart-range-layer-full-plan')).toBeNull()
+    await within(detailRegion).findByRole('heading', { name: '第二杯曲线', level: 3 })
+    expect(within(detailRegion).getByRole('slider', { name: '完整萃取曲线' }).getAttribute('aria-valuemax')).toBe('1')
+    expect(within(detailRegion).getByRole('button', { name: '显示完整计划' })).toBeTruthy()
+    expect(client.getShot).toHaveBeenCalledTimes(2)
   })
 
   it('非法 groupTemperature 只省略对应实际温度点，不回退 mixTemperature 或拒绝整杯', async () => {
@@ -138,7 +228,9 @@ describe('萃取历史详情全屏', () => {
 
   async function renderHistory(client: HistoryClient & Partial<HistoryShareClient>) {
     render(<I18nextProvider i18n={i18n}><HistoryPage client={client} currentDrink={DEFAULT_DRINK_STORE.coverFlow[0]} onBack={vi.fn()} /></I18nextProvider>)
-    return screen.findByRole('region', { name: '萃取记录详情' })
+    const detailRegion = await screen.findByRole('region', { name: '萃取记录详情' })
+    await within(detailRegion).findByRole('heading', { name: profile.title, level: 3 })
+    return detailRegion
   }
 
   it('在同一详情 DOM 上切换全屏，保留时刻回读且不重新请求 Shot', async () => {
@@ -159,6 +251,7 @@ describe('萃取历史详情全屏', () => {
     expect(fullscreen).toBe(detailRegion)
     expect(fullscreen.classList.contains('is-fullscreen')).toBe(true)
     expect(fullscreen.getAttribute('aria-modal')).toBe('true')
+    expect(within(fullscreen).getByRole('button', { name: '显示完整计划' }).classList.contains('chart-range-arrow')).toBe(true)
     expect(within(fullscreen).getByRole('region', { name: '历史时刻数据' })).toBe(readout)
     expect(client.getShot).toHaveBeenCalledTimes(1)
     expect(document.querySelector('.history-list-panel')?.hasAttribute('inert')).toBe(true)

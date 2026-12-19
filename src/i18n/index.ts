@@ -20,6 +20,8 @@ const zh = {
     connection: { connected: 'DE1 已连接', reconnecting: 'DE1 重连中', stale: 'DE1 数据可能过期' },
     scaleConnection: { connected: '蓝牙秤已连接', disconnected: '蓝牙秤未连接', unknown: '蓝牙秤状态未知' },
     pressure: '压力', flow: '流速', duration: '时长', yield: '出杯液重', temperature: '水温', target: '目标', outputFlow: '出杯流速', manualYield: '手动记录', noScaleData: '暂无秤数据', scaleDisconnected: '秤已断开',
+    actual: '实际', planTarget: '计划目标', machineTarget: '机器目标', chartLegend: '曲线图例', chartRange: '曲线时间范围', actualRange: '实际范围', fullPlan: '完整计划', showFullPlan: '显示完整计划', showActualRange: '返回实际范围',
+    fullPlanUnavailable: '无有效计划', actualRangeUnavailable: '无实际样本', noCurveData: '无曲线数据', invalidDraftPreview: '当前草稿包含无效数值，无法预览计划曲线。', planChart: '计划曲线预览', draftPreview: '草稿计划预览',
     stop: '停止', stopping: '正在停止…', stopFailed: '停止请求失败，请重试。',
     stages: 'Profile 阶段', loadFailed: '萃取信息读取失败。', liveChart: '实时萃取曲线',
     steps: {
@@ -474,6 +476,8 @@ const zhHant = {
     connection: { connected: 'DE1 已連接', reconnecting: 'DE1 重連中', stale: 'DE1 數據可能過期' },
     scaleConnection: { connected: '藍牙秤已連接', disconnected: '藍牙秤未連接', unknown: '藍牙秤狀態未知' },
     pressure: '壓力', flow: '流速', duration: '時長', yield: '出杯液重', temperature: '水溫', target: '目標', outputFlow: '出杯流速', manualYield: '手動記錄', noScaleData: '暫無秤數據', scaleDisconnected: '秤已斷開',
+    actual: '實際', planTarget: '計劃目標', machineTarget: '機器目標', chartLegend: '曲線圖例', chartRange: '曲線時間範圍', actualRange: '實際範圍', fullPlan: '完整計劃', showFullPlan: '顯示完整計劃', showActualRange: '返回實際範圍',
+    fullPlanUnavailable: '無有效計劃', actualRangeUnavailable: '無實際樣本', noCurveData: '無曲線數據', invalidDraftPreview: '當前草稿包含無效數值，無法預覽計劃曲線。', planChart: '計劃曲線預覽', draftPreview: '草稿計劃預覽',
     stop: '停止', stopping: '正在停止…', stopFailed: '停止請求失敗，請重試。',
     stages: 'Profile 階段', loadFailed: '萃取資訊讀取失敗。', liveChart: '實時萃取曲線',
     steps: {
@@ -928,6 +932,8 @@ const en = {
     connection: { connected: 'DE1', reconnecting: 'DE1 reconnecting', stale: 'DE1 stale' },
     scaleConnection: { connected: 'Scale', disconnected: 'Scale off', unknown: 'Scale unknown' },
     pressure: 'Pressure', flow: 'Flow', duration: 'Time', yield: 'Weight', temperature: 'Temp', target: 'Target', outputFlow: 'Beverage flow', manualYield: 'Manual entry', noScaleData: 'No scale data', scaleDisconnected: 'Scale disconnected',
+    actual: 'Actual', planTarget: 'Plan target', machineTarget: 'Machine target', chartLegend: 'Chart legend', chartRange: 'Chart time range', actualRange: 'Actual range', fullPlan: 'Full plan', showFullPlan: 'Show full plan', showActualRange: 'Return to actual range',
+    fullPlanUnavailable: 'No valid plan', actualRangeUnavailable: 'No actual samples', noCurveData: 'No curve data', invalidDraftPreview: 'The draft contains invalid values, so its plan cannot be previewed.', planChart: 'Plan curve preview', draftPreview: 'Draft plan preview',
     stop: 'Stop', stopping: 'Stopping…', stopFailed: 'Could not stop the machine. Please try again.',
     stages: 'Profile stages', loadFailed: 'Could not load brewing details.', liveChart: 'Live extraction chart',
     steps: {

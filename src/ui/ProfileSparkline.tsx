@@ -1,16 +1,20 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProfileData } from '../decaid/profile'
-import { profileDuration, targetPath } from './profileChart'
+import { buildPlanSeries } from '../profiles/plan'
+import { planPath, profileDuration } from './profileChart'
 
 interface ProfileSparklineProps {
   profile: ProfileData
-  color: string
+  /** @deprecated 计划通道固定使用 --chart-pressure / --chart-flow；暂留可选 prop 兼容尚未移除传参的调用方。 */
+  color?: string
 }
 
-export function ProfileSparkline({ profile, color }: ProfileSparklineProps) {
+export function ProfileSparkline({ profile }: ProfileSparklineProps) {
   const { t } = useTranslation()
   const duration = profileDuration(profile)
   const count = profile.steps.length
+  const plan = useMemo(() => buildPlanSeries(profile.steps), [profile.steps])
   return (
     <svg
       className="curve-mini profile-sparkline"
@@ -20,24 +24,23 @@ export function ProfileSparkline({ profile, color }: ProfileSparklineProps) {
       aria-label={t('home.curveLabel', { name: profile.title, count, seconds: duration })}
       preserveAspectRatio="none"
     >
-      <path d="M0 244H720" stroke="currentColor" strokeOpacity=".12" strokeWidth="2" />
       <path
         className="flow-path"
-        d={targetPath(profile.steps, 'flow', 5)}
-        stroke={color}
-        strokeOpacity=".48"
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray="7 9"
+        d={planPath(plan, 'flow', 5)}
+        stroke="var(--chart-flow)"
+        strokeOpacity=".32"
+        strokeWidth="1.4"
+        strokeDasharray="10 6"
+        vectorEffect="non-scaling-stroke"
       />
       <path
         className="pressure-path"
-        d={targetPath(profile.steps, 'pressure', 12)}
-        stroke={color}
-        strokeWidth="7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        d={planPath(plan, 'pressure', 12)}
+        stroke="var(--chart-pressure)"
+        strokeOpacity=".32"
+        strokeWidth="1.6"
+        strokeDasharray="10 6"
+        vectorEffect="non-scaling-stroke"
       />
     </svg>
   )

@@ -9,6 +9,7 @@ import { createHistoryShareSession } from '../shots/historyShareSession'
 import { createLogger } from '../logging/logger'
 import { HistoryShareDialog } from './HistoryShareDialog'
 import { DEFAULT_DRINK_THEME } from './drinkTheme'
+import type { ShotChartRange } from '../shots/chartRange'
 
 const log = createLogger('info')
 
@@ -25,6 +26,7 @@ interface HistoryShareProps {
   detail: ShotDetail | null
   currentDrink?: Drink | null
   pageBackground?: string
+  chartRange?: ShotChartRange
   subjectName: string
   triggerRef: RefObject<HTMLButtonElement | null>
   sourceState?: 'ready' | 'loading' | 'error' | 'unavailable'
@@ -32,7 +34,7 @@ interface HistoryShareProps {
   onClose(): void
 }
 
-export function HistoryShare({ client, detail, currentDrink = null, pageBackground, subjectName, triggerRef, sourceState = detail ? 'ready' : 'loading', onRetrySource, onClose }: HistoryShareProps) {
+export function HistoryShare({ client, detail, currentDrink = null, pageBackground, chartRange = 'actual', subjectName, triggerRef, sourceState = detail ? 'ready' : 'loading', onRetrySource, onClose }: HistoryShareProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [browserOpened, setBrowserOpened] = useState(false)
@@ -49,6 +51,7 @@ export function HistoryShare({ client, detail, currentDrink = null, pageBackgrou
     try {
       const session = await createHistoryShareSession(client, {
         target: 'local', shotId: detail.id, hasMeasurements: detail.measurements.length > 0,
+        chartRange,
         pageBackground: currentDrink?.themeColor ?? pageBackground ?? DEFAULT_DRINK_THEME.themeColor,
       })
       client.openExternal(session.url)
@@ -76,6 +79,7 @@ export function HistoryShare({ client, detail, currentDrink = null, pageBackgrou
     try {
       const session = await createHistoryShareSession(client, {
         target: 'phone', shotId: detail.id, hasMeasurements: detail.measurements.length > 0,
+        chartRange,
         pageBackground: currentDrink?.themeColor ?? pageBackground ?? DEFAULT_DRINK_THEME.themeColor,
       })
       const svg = await QRCode.toString(session.url, { type: 'svg', margin: 1, width: 280 })
