@@ -5,6 +5,7 @@ import { createLogger } from '../logging/logger'
 import { reconstructShotReplay } from './replay'
 import { ShotChart, shotPressureMaximum } from '../ui/ShotChart'
 import { resolveHistoryChartLayout } from '../ui/historyChartLayout'
+import type { ShotChartRange } from './chartRange'
 
 const log = createLogger('info')
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -16,7 +17,8 @@ export const MAX_HISTORY_PNG_BYTES = 8 * 1024 * 1024
 export interface HistoryChartExportMetadata {
   title: string
   startedAtLabel: string
-  legend: Array<{ label: string; color: string }>
+  legend: Array<{ label: string; color: string; dash?: string; opacity?: number }>
+  chartRange?: ShotChartRange
 }
 
 export interface HistoryChartExportSvg {
@@ -35,7 +37,6 @@ const CHART_STYLE = [
   '--chart-pressure: #c86b7c',
   '--chart-temperature: #8e7b6d',
   '--chart-output: #219878',
-  '--chart-target: #506c77',
   '--drink-accent: #2f5943',
   '--page-bg: #fbfaf7',
 ].join('; ')
@@ -58,7 +59,7 @@ export function buildHistoryChartExportSvg(
     scaleFrames,
     startTimestamp: startedAt,
     endTimestamp: replay.stoppedAt ?? detail.timestamp,
-    dynamicTimeAxis: true,
+    timeRange: metadata.chartRange ?? 'actual',
     stageBoundaries: replay.stages,
     interactive: false,
     uniformScaling: true,
@@ -101,7 +102,7 @@ export function buildHistoryChartExportSvg(
   text(metadata.title, 40, 35, 22, '600')
   text(metadata.startedAtLabel, 40, 61, 13)
   metadata.legend.forEach((item, index) => {
-    const x = 40 + index * 190
+    const x = 40 + index * (920 / Math.max(1, metadata.legend.length))
     const swatch = document.createElementNS(SVG_NS, 'line')
     swatch.setAttribute('x1', String(x))
     swatch.setAttribute('x2', String(x + 24))
@@ -109,6 +110,8 @@ export function buildHistoryChartExportSvg(
     swatch.setAttribute('y2', '84')
     swatch.setAttribute('stroke', item.color)
     swatch.setAttribute('stroke-width', '3')
+    if (item.dash) swatch.setAttribute('stroke-dasharray', item.dash)
+    if (item.opacity !== undefined) swatch.setAttribute('stroke-opacity', String(item.opacity))
     outer.append(swatch)
     text(item.label, x + 32, 89, 12)
   })

@@ -134,7 +134,7 @@ describe('HistoryShareDownloadPage', () => {
   })
 
   it('每次点击曲线图都重新请求 Shot 并生成当前 2000px PNG，不共享图片缓存', async () => {
-    const client = fakeClient()
+    const client = fakeClient(reference({ chartRange: 'fullPlan' }))
     client.getShot
       .mockResolvedValueOnce(shotWithExtension('image-first'))
       .mockResolvedValueOnce(shotWithExtension('image-second'))
@@ -161,6 +161,7 @@ describe('HistoryShareDownloadPage', () => {
     expect(exportPng.mock.calls[0][1]).toEqual(expect.objectContaining({
       title: '记录时曲线',
       startedAtLabel: expect.stringContaining('2026'),
+      chartRange: 'fullPlan',
     }))
     expect(exportPng.mock.calls[0][1].legend).toContainEqual({
       label: '°C', color: 'var(--chart-temperature)',

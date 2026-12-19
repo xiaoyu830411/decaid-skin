@@ -14,7 +14,7 @@ import { CheckCircleIcon, AlertCircleIcon, HeartIcon, PlusIcon, ShareIcon, Trash
 import { BackButton } from './BackButton'
 import { SearchField } from './SearchField'
 import { ProfileDeleteDialog } from './ProfileDeleteDialog'
-import { ProfileSparkline } from './ProfileSparkline'
+import { PlanChart } from './PlanChart'
 import { FreeProfileNotes } from './FreeProfileNotes'
 import { coordinate, profileDuration } from './profileChart'
 import { displayProfileTitle, sortProfilesForDisplay } from './profileDisplay'
@@ -304,6 +304,12 @@ export function FreeCreationPage({ client, currentDrink, onBack }: FreeCreationP
     ? temporaryDraft?.profileId === selected.id ? temporaryDraft : temporaryDefaults
     : null
   const temporaryIssue = temporary ? firstTemporaryParameterIssue(temporary) : null
+  const previewProfile = selected && temporary?.temperatureOverridden
+    ? {
+      ...selected.profile,
+      steps: selected.profile.steps.map((step) => ({ ...step, temperature: temporary.temperature })),
+    }
+    : selected?.profile
 
   useEffect(() => {
     selectedOptionRef.current?.scrollIntoView?.({ block: 'nearest' })
@@ -672,7 +678,14 @@ export function FreeCreationPage({ client, currentDrink, onBack }: FreeCreationP
               </div>
             </header>
             <div className="free-profile-overview">
-              <div className="free-chart"><div className="free-chart-heading"><span>{t('free.chart')}</span><small>{t('free.target')}</small></div><ProfileSparkline profile={selected.profile} color="var(--drink-accent)" /></div>
+              <div className="free-chart">
+                <div className="free-chart-heading"><span>{t('free.chart')}</span><small>{t('extraction.planTarget')}</small></div>
+                {previewProfile && <PlanChart
+                  profile={previewProfile}
+                  regionLabel={t('free.chart')}
+                  invalidMessage={t('extraction.noCurveData')}
+                />}
+              </div>
               <div className="free-profile-specs" role="group" aria-label={t('free.parameters')}>
                 <div><span>{t('free.targetTemperature')}</span><strong>{rangeText(selected.profile.steps.map((step) => step.temperature), '°C')}</strong></div>
                 <div><span>{t('free.peakPressure')}</span><strong>{peakText(selected.profile.steps.map((step) => step.pressure), 'bar')}</strong></div>

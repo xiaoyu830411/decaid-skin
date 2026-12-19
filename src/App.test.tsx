@@ -1813,6 +1813,57 @@ describe('P05 饮品三步向导', () => {
     expect(titles()).toEqual(['Beta', 'Zulu', 'Alpha', 'Gamma'])
     expect(screen.getByRole('button', { name: /Gamma/ }).getAttribute('aria-pressed')).toBe('true')
   })
+  it('第三步各曲线卡片按各自 Profile 绘制通道色长虚线计划预览，无坐标轴', async () => {
+    const client = fakeClient()
+    const baseStep = appProfileFixture.profile.steps[0]
+    const flowProfile: ProfileRecord = {
+      ...appProfileFixture,
+      id: 'profile:00000000000000000021',
+      profile: {
+        ...appProfileFixture.profile,
+        title: 'Flow plan',
+        steps: [{ ...baseStep, name: 'Flow', pump: 'flow', transition: 'fast', seconds: 10, flow: 4, pressure: undefined }],
+      },
+    }
+    const pressureProfile: ProfileRecord = {
+      ...appProfileFixture,
+      id: 'profile:00000000000000000022',
+      profile: {
+        ...appProfileFixture.profile,
+        title: 'Pressure plan',
+        steps: [{ ...baseStep, name: 'Pressure', pump: 'pressure', transition: 'fast', seconds: 20, pressure: 9, flow: undefined }],
+      },
+    }
+    client.getProfiles.mockResolvedValue([flowProfile, pressureProfile])
+    await openNewWizard(client)
+    fireEvent.change(screen.getByLabelText('饮品名称'), { target: { value: '预览饮品' } })
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+
+    const flowCard = await screen.findByRole('button', { name: /Flow plan/ })
+    const pressureCard = screen.getByRole('button', { name: /Pressure plan/ })
+
+    for (const card of [flowCard, pressureCard]) {
+      const sparkline = within(card).getByRole('img', { name: /曲线预览/ })
+      expect(sparkline.querySelectorAll('path')).toHaveLength(2)
+      const pressure = sparkline.querySelector('.pressure-path') as SVGPathElement
+      const flow = sparkline.querySelector('.flow-path') as SVGPathElement
+      expect(pressure.getAttribute('stroke')).toBe('var(--chart-pressure)')
+      expect(pressure.getAttribute('stroke-dasharray')).toBe('10 6')
+      expect(Number(pressure.getAttribute('stroke-opacity'))).toBe(0.32)
+      expect(flow.getAttribute('stroke')).toBe('var(--chart-flow)')
+      expect(flow.getAttribute('stroke-dasharray')).toBe('10 6')
+      expect(Number(flow.getAttribute('stroke-opacity'))).toBe(0.32)
+    }
+
+    const flowSparkline = within(flowCard).getByRole('img', { name: /Flow plan 曲线预览/ })
+    expect(flowSparkline.querySelector('.flow-path')?.getAttribute('d')).toBe('M0 68 L720 68')
+    expect(flowSparkline.querySelector('.pressure-path')?.getAttribute('d')).toBe('')
+    const pressureSparkline = within(pressureCard).getByRole('img', { name: /Pressure plan 曲线预览/ })
+    expect(pressureSparkline.querySelector('.pressure-path')?.getAttribute('d')).toBe('M0 79 L720 79')
+    expect(pressureSparkline.querySelector('.flow-path')?.getAttribute('d')).toBe('')
+  })
+
   it('第三步 Profile 读取失败会保留向导，并可重新读取', async () => {
     const client = fakeClient()
     client.getProfiles
@@ -3573,6 +3624,68 @@ describe('P06 自由创作', () => {
     expect((await screen.findByRole('button', { name: '展开曲线说明' })).getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('自由创作显示带坐标和计划温度的完整图，并跟随本杯温度覆盖', async () => {
+    const client = fakeClient()
+    const record: ProfileRecord = {
+      ...appProfileFixture,
+      profile: {
+        ...appProfileFixture.profile,
+        steps: [
+          { ...appProfileFixture.profile.steps[0], temperature: 90 },
+          { ...appProfileFixture.profile.steps[0], temperature: 94 },
+        ],
+      },
+    }
+    await openFree(client, [record])
+    const detail = screen.getByRole('region', { name: '曲线具体信息' })
+    const chart = within(detail).getByRole('img', { name: '计划曲线预览' })
+    expect(chart.querySelectorAll('.time-grid').length).toBeGreaterThan(0)
+    expect(chart.querySelectorAll('.pressure-tick-label').length).toBeGreaterThan(0)
+    expect(chart.querySelector('.target-temperature-path')?.getAttribute('d')).not.toBe('')
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('stroke')).toBe('var(--chart-flow)')
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('stroke-dasharray')).toBe('10 6')
+    expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).toBe('')
+    expect(chart.querySelector('.machine-target-pressure-path')?.getAttribute('d')).toBe('')
+    expect(within(detail).getAllByText('计划目标').length).toBeGreaterThan(0)
+    expect(within(detail).queryByText('机器目标')).toBeNull()
+    const originalTemperaturePath = chart.querySelector('.target-temperature-path')?.getAttribute('d')
+
+    fireEvent.click(screen.getByRole('tab', { name: '本杯萃取温度' }))
+    fireEvent.change(screen.getByRole('slider', { name: '本杯萃取温度' }), { target: { value: '96' } })
+
+    expect(chart.querySelector('.target-temperature-path')?.getAttribute('d')).not.toBe(originalTemperaturePath)
+    expect(record.profile.steps.map((step) => step.temperature)).toEqual([90, 94])
+    expect(client.updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('编辑器第②步常驻草稿预览，编辑即时刷新，非法数值隐藏整张图', async () => {
+    const client = fakeClient()
+    await openFree(client)
+    fireEvent.click(screen.getByRole('button', { name: '添加新曲线' }))
+    const dialog = screen.getByRole('dialog', { name: '添加新曲线' })
+    openProfileStages(dialog)
+    const preview = within(dialog).getByRole('region', { name: '草稿计划预览' })
+    const cards = within(dialog).getByRole('list', { name: '阶段卡片' })
+    expect(preview.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const chart = within(preview).getByRole('img', { name: '计划曲线预览' })
+    const initialFlow = chart.querySelector('.target-flow-path')?.getAttribute('d')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 泵' }))
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 流速' }), { target: { value: '3.5' } })
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).not.toBe(initialFlow)
+    expect(client.createProfile).not.toHaveBeenCalled()
+
+    openMaximum(dialog)
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '128' } })
+    expect(within(dialog).queryByRole('img', { name: '计划曲线预览' })).toBeNull()
+    expect(within(dialog).getByRole('region', { name: '草稿计划预览' }).textContent).toContain('当前草稿包含无效数值，无法预览计划曲线。')
+    expect(within(dialog).getByRole('list', { name: '阶段卡片' })).toBeTruthy()
+
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: '阶段 1 时长' }), { target: { value: '30' } })
+    expect(within(dialog).getByRole('img', { name: '计划曲线预览' })).toBeTruthy()
+    expect(client.createProfile).not.toHaveBeenCalled()
+  })
+
   it('曲线编辑器按基本信息、萃取阶段、全局设定分步，新建逐步解锁且仅最后一步保存', async () => {
     const client = fakeClient()
     await openFree(client)
@@ -4241,7 +4354,7 @@ describe('P06 自由创作', () => {
     expect(selectedOption.getAttribute('aria-selected')).toBe('true')
     expect(selectedOption.querySelector('svg')).toBeNull()
     expect(await screen.findByRole('heading', { name: 'Adaptive v2', level: 2 })).toBeTruthy()
-    expect(screen.getByRole('img', { name: /Adaptive v2 曲线预览：1 个阶段/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: '计划曲线预览' })).toBeTruthy()
     expect(screen.queryByText('尚未实现')).toBeNull()
     expect(screen.queryByRole('button', { name: '存为饮品' })).toBeNull()
     await waitFor(() => expect(client.putWorkflow).toHaveBeenCalledTimes(1), { timeout: 1500 })

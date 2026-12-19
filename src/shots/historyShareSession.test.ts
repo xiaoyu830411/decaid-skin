@@ -30,6 +30,7 @@ describe('历史记录引用会话', () => {
       createdAt: now,
       expiresAt: now + 600_000,
       hasMeasurements: true,
+      chartRange: 'actual',
       pageBackground: '#E2EADb',
     })
     expect(JSON.stringify(vi.mocked(client.setStore).mock.calls[0][2])).not.toContain('payload')

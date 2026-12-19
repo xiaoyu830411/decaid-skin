@@ -14,7 +14,10 @@ import type { ShotDetail } from '../decaid/shots'
 import { calculateShotMetrics } from '../shots/metrics'
 import { formatShotDecimal as decimal, formatShotDuration as duration } from '../shots/format'
 import { createLogger } from '../logging/logger'
-import { ShotChart } from './ShotChart'
+import { type ShotChartScaleFrame } from './ShotChart'
+import { ChartLegend } from './ChartControls'
+import { ShotChartRangeView } from './ShotChartRangeView'
+import type { ShotChartRange } from '../shots/chartRange'
 import { ShotHistoryReadout } from './ShotHistoryReadout'
 import { formatProfileStepName, ShotStageCards } from './ShotStageCards'
 import type { ShotStage } from '../shots/replay'
@@ -27,6 +30,12 @@ import { StageReportDialog } from './StageReportDialog'
 import { BackButton } from './BackButton'
 import { displayProfileTitle } from './profileDisplay'
 import type { StageReportMeasurement } from '../shots/stageReport'
+import { buildPlanSeries } from '../profiles/plan'
+import type { PlanSeries } from '../profiles/plan'
+import { advanceShotClock } from '../shots/clock'
+import type { ShotClockState } from '../shots/clock'
+
+type ExtractionFrame = MachineStateSnapshot & { elapsedMs?: number }
 
 export interface ExtractionClient extends HistoryShareClient {
   getWorkflow(): Promise<WorkflowSnapshot>
@@ -102,15 +111,20 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
   const [profiles, setProfiles] = useState<ProfileRecord[]>([])
   const [loadError, setLoadError] = useState(false)
   const [scale, setScale] = useState<ScaleSnapshot | null>(null)
-  const [scaleFrames, setScaleFrames] = useState<ScaleSnapshot[]>([])
+  const [scaleFrames, setScaleFrames] = useState<ShotChartScaleFrame[]>([])
   const [scaleConnected, setScaleConnected] = useState<boolean | null>(null)
-  const [frames, setFrames] = useState<MachineStateSnapshot[]>([])
+  const [frames, setFrames] = useState<ExtractionFrame[]>([])
   const lastSnapshot = useRef<MachineStateSnapshot | null>(null)
+  const workflowRef = useRef<WorkflowSnapshot | null>(null)
+  const [shotPlan, setShotPlan] = useState<PlanSeries | null>(null)
+  const shotPlanFrozen = useRef(false)
+  const shotClock = useRef<ShotClockState | null>(null)
   const [stopping, setStopping] = useState(false)
   const [stopError, setStopError] = useState(false)
   const [finishedSnapshot, setFinishedSnapshot] = useState<MachineStateSnapshot | null>(null)
   const [shotTiming, setShotTiming] = useState<ShotTiming>(EMPTY_SHOT_TIMING)
   const [selectedHistorySecond, setSelectedHistorySecond] = useState<number | null>(null)
+  const [chartRange, setChartRange] = useState<ShotChartRange>('actual')
   const [reportOpen, setReportOpen] = useState(false)
   const reportTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
@@ -123,7 +137,9 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
     let alive = true
     setLoadError(false)
     void client.getWorkflow().then((value) => {
-      if (alive) setWorkflow(value)
+      if (!alive) return
+      workflowRef.current = value
+      setWorkflow(value)
     }).catch((error: unknown) => {
       log.error('load extraction workflow failed', {
         error: String(error),
@@ -213,7 +229,7 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
       }
       return {
         shotId: event.shotId ?? base.shotId,
-        startedAt: event.state === 'pouring'
+        startedAt: event.state === 'pouring' && event.machineSubstate === 'pouring'
           ? base.shotId === null ? event.timestamp : base.startedAt ?? event.timestamp
           : base.startedAt,
         stoppedAt: stopsShot ? base.stoppedAt ?? event.timestamp : base.stoppedAt,
@@ -228,7 +244,13 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
     setScaleConnected(true)
     if (!isPouringSnapshot(lastSnapshot.current)) return
     setScale(value)
-    setScaleFrames((previous) => [...previous, value])
+    let chartValue: ShotChartScaleFrame = value
+    if (shotClock.current !== null && !shotClock.current.usesHostTime) {
+      const clock = advanceShotClock(shotClock.current, undefined, performance.now())
+      shotClock.current = clock
+      chartValue = { ...value, elapsedMs: clock.elapsedMs }
+    }
+    setScaleFrames((previous) => [...previous, chartValue])
   }, (status) => {
     setScaleConnected(status.connected)
     if (!status.connected && isPouringSnapshot(lastSnapshot.current)) setScale(null)
@@ -261,6 +283,28 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
       setScale(null)
       setScaleFrames([])
       setShotTiming(EMPTY_SHOT_TIMING)
+      setShotPlan(null)
+      setChartRange('actual')
+      setSelectedHistorySecond(null)
+      shotPlanFrozen.current = false
+      shotClock.current = null
+    }
+    let chartSnapshot: ExtractionFrame = snapshot
+    if (isPouringSnapshot(snapshot)) {
+      const firstExtractionFrame = shotClock.current === null
+      const clock = advanceShotClock(shotClock.current, snapshot.timestamp, performance.now())
+      shotClock.current = clock
+      chartSnapshot = { ...snapshot, elapsedMs: clock.elapsedMs }
+      if (firstExtractionFrame && !shotPlanFrozen.current) {
+        shotPlanFrozen.current = true
+        const nextPlan = buildPlanSeries(workflowRef.current?.profile.steps)
+        setShotPlan(nextPlan)
+        log.info('freeze immutable shot plan', {
+          available: nextPlan !== null,
+          totalDurationMs: nextPlan?.totalDurationMs ?? null,
+          timestamp: snapshot.timestamp ?? null,
+        })
+      }
     }
     if (snapshot.substate === 'pouringDone' && snapshot.timestamp) {
       const timestamp = snapshot.timestamp
@@ -291,13 +335,13 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
           : stage)
         return {
           ...current,
-          startedAt: current.startedAt ?? timestamp,
+          startedAt: snapshot.substate === 'pouring' ? current.startedAt ?? timestamp : current.startedAt,
           reachedFrame: frame,
           stages: [...stages, { frame, startedAt: timestamp, endedAt: null, endReason: null }],
         }
       })
     }
-    setFrames((previousFrames) => beginsNewShot ? [snapshot] : [...previousFrames, snapshot])
+    setFrames((previousFrames) => beginsNewShot ? [chartSnapshot] : [...previousFrames, chartSnapshot])
   }, [snapshot])
 
   const measurements = frames.map((frame, index) => ({
@@ -312,6 +356,11 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
     [frames, scaleFrames],
   )
   const metrics = calculateShotMetrics(measurements, workflow?.actualYield)
+  const activePlan = useMemo(
+    () => buildPlanSeries(workflow?.profile.steps),
+    [workflow?.profile.steps],
+  )
+  const displayedPlan = shotClock.current === null ? activePlan : shotPlan
   const shotStart = shotTiming.startedAt ? Date.parse(shotTiming.startedAt) : Number.NaN
   const shotEnd = Date.parse(shotTiming.stoppedAt ?? snapshot.timestamp ?? '')
   const hasAuthoritativeEnd = snapshot.substate !== 'pouringDone' || shotTiming.stoppedAt !== null
@@ -320,12 +369,26 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
     : null
   const displayedDuration = authoritativeDuration ?? metrics.durationSeconds
   const firstPlottedFrame = frames.find((frame) => isPouringSnapshot(frame) && Number.isFinite(Date.parse(frame.timestamp ?? '')))
-  const historyStart = Number.isFinite(shotStart) ? shotStart : Date.parse(firstPlottedFrame?.timestamp ?? '')
+  const historyStart = Date.parse(firstPlottedFrame?.timestamp ?? '')
   const currentFrame = shotTiming.shotId !== null ? shotTiming.reachedFrame : snapshot.profileFrame
   const currentStep = workflow && typeof currentFrame === 'number'
     ? workflow.profile.steps[currentFrame]
     : undefined
   const finished = snapshot.substate === 'pouringDone'
+  const hasActualSamples = shotClock.current !== null
+  const completedRange: ShotChartRange = !hasActualSamples && displayedPlan
+    ? 'fullPlan'
+    : displayedPlan
+      ? chartRange
+      : 'actual'
+  const displayedRange: ShotChartRange = finished
+    ? completedRange
+    : hasActualSamples ? 'actual' : 'fullPlan'
+  const changeChartRange = (value: ShotChartRange) => {
+    setChartRange(value)
+    setSelectedHistorySecond(null)
+    log.info('extraction chart range changed', { shotId: shotTiming.shotId, value })
+  }
   const completionReason = shotTiming.stopReason
     ? t(`extraction.endReason.${shotTiming.stopReason}`, {
       defaultValue: t('extraction.endReason.other', { reason: shotTiming.stopReason }),
@@ -511,29 +574,34 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
               return <span className={!finished && step === currentStep ? 'active' : ''} key={`${index}-${step.name}`}><i>{index + 1}</i>{formatProfileStepName(step.name, t)}</span>
             })}
           </div>
-          <div className="chart-legend">
-            <span className="legend-flow">{t('extraction.flow')}</span>
-            <span className="legend-target">{t('extraction.target')}</span>
-            <span className="legend-pressure">{t('extraction.pressure')}</span>
-            <span className="legend-temperature">°C</span>
-            <span className="legend-output">{t('extraction.outputFlow')}</span>
+          <div className="chart-header-controls">
+            <ChartLegend />
           </div>
         </div>
         <div className="extraction-chart-stage">
           <span className="chart-unit">bar / ml/s / g/s</span>
-          <ShotChart
+          <ShotChartRangeView
             steps={workflow?.profile.steps ?? []}
+            plan={displayedPlan}
             frames={frames}
             temperatureField="groupTemperature"
             scaleFrames={scaleFrames}
-            startTimestamp={shotTiming.startedAt}
+            startTimestamp={firstPlottedFrame?.timestamp ?? null}
             endTimestamp={shotTiming.stoppedAt}
-            dynamicTimeAxis
+            timeRange={displayedRange}
+            onRangeChange={changeChartRange}
+            canShowFullPlan={displayedPlan !== null}
+            canShowActual={hasActualSamples}
+            allowRangeSwitch={finished}
+            resetKey={shotTiming.shotId ?? 'untracked-shot'}
             stageBoundaries={shotTiming.stages}
             interactive={finished}
             selectedElapsed={selectedHistorySecond}
             onSelectTime={setSelectedHistorySecond}
           />
+          {!hasActualSamples && displayedPlan === null && workflow !== null && (
+            <p className="chart-empty" role="status">{t('extraction.noCurveData')}</p>
+          )}
           {finished && selectedHistorySecond !== null && <ShotHistoryReadout
             selectedElapsed={selectedHistorySecond}
             historyStart={historyStart}
@@ -608,6 +676,7 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
         client={client}
         detail={shareDetail}
         pageBackground={themeColor}
+        chartRange={completedRange}
         subjectName={workflow?.name ?? sourceLabel ?? t('extraction.finished')}
         triggerRef={shareTriggerRef}
         sourceState={shareDetail ? 'ready' : shareLoadState === 'idle' ? 'loading' : shareLoadState}

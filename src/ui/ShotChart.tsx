@@ -3,18 +3,23 @@ import type { KeyboardEvent, PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MachineStateSnapshot, ScaleSnapshot } from '../decaid/client'
 import type { ProfileStep } from '../decaid/profile'
-import { coordinate, targetPath } from './profileChart'
+import { buildPlanSeries } from '../profiles/plan'
+import type { PlanSeries } from '../profiles/plan'
+import type { ShotChartRange } from '../shots/chartRange'
+import { coordinate, planPath } from './profileChart'
 
-export type ShotChartFrame = Omit<MachineStateSnapshot, 'state'> & { state?: string }
+export type ShotChartFrame = Omit<MachineStateSnapshot, 'state'> & { state?: string; elapsedMs?: number }
+export type ShotChartScaleFrame = ScaleSnapshot & { elapsedMs?: number }
 
 interface ShotChartProps {
   steps: ProfileStep[]
+  plan?: PlanSeries | null
   frames: ShotChartFrame[]
   temperatureField?: 'mixTemperature' | 'groupTemperature'
-  scaleFrames?: ScaleSnapshot[]
+  scaleFrames?: ShotChartScaleFrame[]
   startTimestamp?: string | null
   endTimestamp?: string | null
-  dynamicTimeAxis?: boolean
+  timeRange?: ShotChartRange
   stageBoundaries?: Array<{ frame: number; startedAt: string }>
   interactive?: boolean
   selectedElapsed?: number | null
@@ -33,15 +38,22 @@ const TIME_TICK_INTERVALS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 
 
 export function isPlottedShotFrame(frame: ShotChartFrame): boolean {
   return (frame.substate === 'preinfusion' || frame.substate === 'pouring')
-    && !!frame.timestamp && Number.isFinite(Date.parse(frame.timestamp))
+    && (Number.isFinite(frame.elapsedMs) || !!frame.timestamp && Number.isFinite(Date.parse(frame.timestamp)))
 }
 
-export function shotPressureMaximum(steps: ProfileStep[], frames: ShotChartFrame[]): number {
-  const targetMaximum = steps.reduce((largest, step) => (
-    typeof step.pressure === 'number' ? Math.max(largest, step.pressure) : largest
-  ), 12)
+export function shotPressureMaximum(
+  steps: ProfileStep[],
+  frames: ShotChartFrame[],
+  suppliedPlan?: PlanSeries | null,
+): number {
+  const plan = suppliedPlan === undefined ? buildPlanSeries(steps) : suppliedPlan
+  const targetMaximum = plan?.pressure.reduce<number>((largest, value) => (
+    value === null ? largest : Math.max(largest, value)
+  ), 12) ?? 12
   return frames.filter(isPlottedShotFrame).reduce((largest, frame) => (
-    typeof frame.pressure === 'number' ? Math.max(largest, frame.pressure) : largest
+    [frame.pressure, frame.targetPressure].reduce<number>((maximum, value) => (
+      typeof value === 'number' && Number.isFinite(value) ? Math.max(maximum, value) : maximum
+    ), largest)
   ), targetMaximum)
 }
 
@@ -102,14 +114,36 @@ function smoothPath(points: ChartPoint[]): string {
   return path
 }
 
+function straightPath(points: ChartPoint[]): string {
+  return points.reduce((path, point, index) => (
+    `${path}${index === 0 ? 'M' : ' L'}${point.x} ${point.y}`
+  ), '')
+}
+
+function segmentedPath(points: Array<ChartPoint | null>, smooth: boolean): string {
+  const segments: ChartPoint[][] = []
+  let current: ChartPoint[] = []
+  points.forEach((point) => {
+    if (point === null) {
+      if (current.length > 0) segments.push(current)
+      current = []
+    } else {
+      current.push(point)
+    }
+  })
+  if (current.length > 0) segments.push(current)
+  return segments.map((segment) => smooth ? smoothPath(segment) : straightPath(segment)).join(' ')
+}
+
 export function ShotChart({
   steps,
+  plan: suppliedPlan,
   frames,
   temperatureField = 'mixTemperature',
   scaleFrames = [],
   startTimestamp,
   endTimestamp,
-  dynamicTimeAxis = false,
+  timeRange = 'actual',
   stageBoundaries = [],
   interactive = false,
   selectedElapsed,
@@ -123,58 +157,66 @@ export function ShotChart({
   const plotClipId = useId()
   const draggingPointer = useRef<number | null>(null)
   const plotted = frames.filter(isPlottedShotFrame)
-  const firstFrameStart = plotted.length > 0 ? Date.parse(plotted[0].timestamp as string) : 0
+  const plan = suppliedPlan === undefined ? buildPlanSeries(steps) : suppliedPlan
+  const firstFrameStart = plotted.length > 0 ? Date.parse(plotted[0].timestamp ?? '') : Number.NaN
   const authoritativeStart = startTimestamp ? Date.parse(startTimestamp) : Number.NaN
-  const start = Number.isFinite(authoritativeStart) ? authoritativeStart : firstFrameStart
+  const start = Number.isFinite(firstFrameStart) ? firstFrameStart : authoritativeStart
   const points = plotted.map((frame) => ({
     frame,
-    elapsed: (Date.parse(frame.timestamp as string) - start) / 1000,
+    elapsed: Number.isFinite(frame.elapsedMs)
+      ? (frame.elapsedMs as number) / 1000
+      : (Date.parse(frame.timestamp as string) - start) / 1000,
   }))
-  const profileSeconds = steps.reduce((total, step) => total + step.seconds, 0)
+  const profileSeconds = (plan?.totalDurationMs ?? 0) / 1000
   const parsedEnd = endTimestamp ? Date.parse(endTimestamp) : Number.NaN
-  const hasActualStart = plotted.length > 0 || Number.isFinite(authoritativeStart)
-  const endSecond = hasActualStart && Number.isFinite(parsedEnd) ? (parsedEnd - start) / 1000 : Number.NaN
-  const scaleLastSecond = dynamicTimeAxis && hasActualStart
-    ? scaleFrames.reduce((latest, frame) => {
-      const timestamp = Date.parse(frame.timestamp)
-      return Number.isFinite(timestamp) ? Math.max(latest, (timestamp - start) / 1000) : latest
-    }, 1)
-    : 1
+  const endSecond = Number.isFinite(start) && Number.isFinite(parsedEnd)
+    ? Math.max(0, (parsedEnd - start) / 1000)
+    : Number.NaN
+  const scaleElapsed = (frame: ShotChartScaleFrame): number => {
+    if (Number.isFinite(frame.elapsedMs)) return (frame.elapsedMs as number) / 1000
+    const timestamp = Date.parse(frame.timestamp)
+    return Number.isFinite(start) && Number.isFinite(timestamp) ? (timestamp - start) / 1000 : Number.NaN
+  }
+  const scaleLastSecond = scaleFrames.reduce((latest, frame) => {
+    const elapsed = scaleElapsed(frame)
+    return Number.isFinite(elapsed) ? Math.max(latest, elapsed) : latest
+  }, Number.NEGATIVE_INFINITY)
   const actualLastSecond = Math.max(
     ...points.map((point) => point.elapsed),
-    Number.isFinite(endSecond) ? endSecond : 1,
+    Number.isFinite(endSecond) ? endSecond : Number.NEGATIVE_INFINITY,
     scaleLastSecond,
     1,
   )
-  const lastSecond = dynamicTimeAxis && (points.length > 0 || Number.isFinite(endSecond))
-    ? actualLastSecond
-    : Math.max(profileSeconds, actualLastSecond)
+  const lastSecond = timeRange === 'fullPlan'
+    ? Math.max(profileSeconds, actualLastSecond)
+    : actualLastSecond
   const tickInterval = timeTickInterval(lastSecond)
-  const hasDynamicRange = dynamicTimeAxis && (points.length > 0 || Number.isFinite(endSecond))
-  // Live matches Insight autorange; history follows Streamline's sample-driven range, without snapping to the next tick.
-  const totalSeconds = hasDynamicRange
-    ? Math.max(tickInterval, lastSecond)
-    : Math.max(tickInterval, Math.ceil(lastSecond / tickInterval) * tickInterval)
+  const totalSeconds = Math.max(tickInterval, lastSecond)
 
   const commonMaximum = (
     base: number,
     stepKey: 'pressure' | 'flow' | 'temperature',
     frameKey: 'pressure' | 'flow' | 'mixTemperature' | 'groupTemperature',
+    machineTargetKey?: 'targetPressure' | 'targetFlow',
   ) => {
-    const targetMaximum = steps.reduce((largest, step) => {
-      const value = step[stepKey]
-      return typeof value === 'number' ? Math.max(largest, value) : largest
-    }, base)
-    return points.reduce((largest, point) => {
+    const targetMaximum = plan?.[stepKey].reduce<number>((largest, value) => (
+      value === null ? largest : Math.max(largest, value)
+    ), base) ?? base
+    return points.reduce<number>((largest, point) => {
       const value = point.frame[frameKey]
-      return typeof value === 'number' ? Math.max(largest, value) : largest
+      const target = machineTargetKey ? point.frame[machineTargetKey] : null
+      return [value, target].reduce<number>((maximum, candidate) => (
+        typeof candidate === 'number' && Number.isFinite(candidate)
+          ? Math.max(maximum, candidate)
+          : maximum
+      ), largest)
     }, targetMaximum)
   }
-  const measuredPressureMaximum = shotPressureMaximum(steps, frames)
+  const measuredPressureMaximum = shotPressureMaximum(steps, frames, plan)
   const pressureMaximum = pressureTickStep
     ? Math.ceil(measuredPressureMaximum / pressureTickStep) * pressureTickStep
     : measuredPressureMaximum
-  const flowMaximum = commonMaximum(5, 'flow', 'flow')
+  const flowMaximum = commonMaximum(5, 'flow', 'flow', 'targetFlow')
   const temperatureMaximum = commonMaximum(110, 'temperature', temperatureField)
   const bottom = viewBoxHeight - 30
 
@@ -182,23 +224,29 @@ export function ShotChart({
   const yCoordinate = (value: number, maximum: number) => coordinate(bottom - value / maximum * (bottom - TOP))
 
   function actualPath(key: 'pressure' | 'flow' | 'mixTemperature' | 'groupTemperature', maximum: number): string {
-    const measured = points.reduce<ChartPoint[]>((result, point) => {
+    return segmentedPath(points.map((point) => {
       const value = point.frame[key]
-      if (typeof value === 'number') {
-        result.push({ x: xCoordinate(point.elapsed), y: yCoordinate(value, maximum) })
-      }
-      return result
-    }, [])
-    return smoothPath(measured)
+      return typeof value === 'number' && Number.isFinite(value)
+        ? { x: xCoordinate(point.elapsed), y: yCoordinate(value, maximum) }
+        : null
+    }), true)
   }
 
-  const outputPoints = scaleFrames.reduce<ChartPoint[]>((result, frame) => {
-    if (typeof frame.weightFlow !== 'number' || !Number.isFinite(Date.parse(frame.timestamp))) return result
-    const elapsed = (Date.parse(frame.timestamp) - start) / 1000
-    result.push({ x: xCoordinate(elapsed), y: yCoordinate(Math.max(0, frame.weightFlow), 10) })
-    return result
-  }, [])
-  const outputPath = smoothPath(outputPoints)
+  function machineTargetPath(key: 'targetPressure' | 'targetFlow', maximum: number): string {
+    return segmentedPath(points.map((point) => {
+      const value = point.frame[key]
+      return typeof value === 'number' && Number.isFinite(value)
+        ? { x: xCoordinate(point.elapsed), y: yCoordinate(value, maximum) }
+        : null
+    }), false)
+  }
+
+  const outputPath = segmentedPath(scaleFrames.map((frame) => {
+    const elapsed = scaleElapsed(frame)
+    return typeof frame.weightFlow === 'number' && Number.isFinite(frame.weightFlow) && Number.isFinite(elapsed)
+      ? { x: xCoordinate(elapsed), y: yCoordinate(Math.max(0, frame.weightFlow), 10) }
+      : null
+  }), true)
   const pressureTicks = pressureTickStep
     ? Array.from({ length: Math.round(pressureMaximum / pressureTickStep) + 1 }, (_, index) => coordinate(pressureMaximum - index * pressureTickStep))
     : [1, .75, .5, .25, 0].map((ratio) => coordinate(pressureMaximum * ratio))
@@ -293,9 +341,8 @@ export function ShotChart({
           <text className="time-tick-label" x={x} y={viewBoxHeight - 6} textAnchor="middle" fill="rgba(29,29,29,.58)" fontSize="12">{tick}s</text>
         </g>
       })}
-      {stageBoundaries.filter((boundary) => boundary.frame > 0).map((boundary) => {
+      {stageBoundaries.filter((boundary) => boundary.frame > 0 && Number.isFinite(Date.parse(boundary.startedAt)) && Number.isFinite(start)).map((boundary) => {
         const elapsed = (Date.parse(boundary.startedAt) - start) / 1000
-        if (!Number.isFinite(elapsed)) return null
         const x = xCoordinate(elapsed)
         return <line
           className="stage-boundary"
@@ -312,14 +359,16 @@ export function ShotChart({
         />
       })}
       <g clipPath={`url(#${plotClipId})`}>
-        <path className="target-temperature-path" d={targetPath(steps, 'temperature', temperatureMaximum, targetOptions)} stroke="var(--chart-target)" strokeOpacity=".32" strokeWidth="1.4" strokeDasharray="5 8" vectorEffect="non-scaling-stroke" />
-        <path className="target-flow-path" d={targetPath(steps, 'flow', flowMaximum, targetOptions)} stroke="var(--chart-target)" strokeOpacity=".48" strokeWidth="1.4" strokeDasharray="5 8" vectorEffect="non-scaling-stroke" />
-        <path className="target-pressure-path" d={targetPath(steps, 'pressure', pressureMaximum, targetOptions)} stroke="var(--chart-target)" strokeOpacity=".72" strokeWidth="1.6" strokeDasharray="6 7" vectorEffect="non-scaling-stroke" />
+        <path className="target-temperature-path" d={planPath(plan, 'temperature', temperatureMaximum, targetOptions)} stroke="var(--chart-temperature)" strokeOpacity=".32" strokeWidth="1.4" strokeDasharray="10 6" vectorEffect="non-scaling-stroke" />
+        <path className="target-flow-path" d={planPath(plan, 'flow', flowMaximum, targetOptions)} stroke="var(--chart-flow)" strokeOpacity=".32" strokeWidth="1.4" strokeDasharray="10 6" vectorEffect="non-scaling-stroke" />
+        <path className="target-pressure-path" d={planPath(plan, 'pressure', pressureMaximum, targetOptions)} stroke="var(--chart-pressure)" strokeOpacity=".32" strokeWidth="1.6" strokeDasharray="10 6" vectorEffect="non-scaling-stroke" />
+        <path className="machine-target-flow-path" d={machineTargetPath('targetFlow', flowMaximum)} stroke="var(--chart-flow)" strokeOpacity=".75" strokeWidth="1.4" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+        <path className="machine-target-pressure-path" d={machineTargetPath('targetPressure', pressureMaximum)} stroke="var(--chart-pressure)" strokeOpacity=".75" strokeWidth="1.6" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+        <path className="live-temperature-path" d={actualPath(temperatureField, temperatureMaximum)} stroke="var(--chart-temperature)" strokeOpacity="1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path className="live-flow-path" d={actualPath('flow', flowMaximum)} stroke="var(--chart-flow)" strokeOpacity="1" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path className="live-output-path" d={outputPath} stroke="var(--chart-output)" strokeOpacity="1" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path className="live-pressure-path" d={actualPath('pressure', pressureMaximum)} stroke="var(--chart-pressure)" strokeOpacity="1" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </g>
-      <path className="live-temperature-path" d={actualPath(temperatureField, temperatureMaximum)} stroke="var(--chart-temperature)" strokeOpacity=".62" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <path className="live-flow-path" d={actualPath('flow', flowMaximum)} stroke="var(--chart-flow)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <path className="live-output-path" d={outputPath} stroke="var(--chart-output)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <path className="live-pressure-path" d={actualPath('pressure', pressureMaximum)} stroke="var(--chart-pressure)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       {latestPoint && <line className="live-time-cursor" x1={xCoordinate(latestPoint.elapsed)} y1="34" x2={xCoordinate(latestPoint.elapsed)} y2={bottom} stroke="rgba(29,29,29,.28)" strokeWidth="1" strokeDasharray="3 7" vectorEffect="non-scaling-stroke" />}
       {interactive && typeof selectedElapsed === 'number' && <>
         <line className="history-time-cursor" x1={xCoordinate(selectedElapsed)} y1="42" x2={xCoordinate(selectedElapsed)} y2={bottom} stroke="var(--drink-accent)" strokeOpacity=".35" strokeWidth="1" strokeDasharray="2 5" vectorEffect="non-scaling-stroke" />

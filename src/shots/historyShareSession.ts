@@ -1,6 +1,7 @@
 import { createLogger } from '../logging/logger'
 import { buildHistoryShareReference, type HistoryShareReference } from './historyShareReference'
 import { buildHistoryShareDownloadUrl } from './shareSession'
+import type { ShotChartRange } from './chartRange'
 
 const log = createLogger('info')
 
@@ -12,7 +13,7 @@ export interface HistoryShareSessionClient {
 
 export async function createHistoryShareSession(
   client: HistoryShareSessionClient,
-  input: { target: 'local' | 'phone'; shotId: string; hasMeasurements: boolean; pageBackground?: string },
+  input: { target: 'local' | 'phone'; shotId: string; hasMeasurements: boolean; chartRange?: ShotChartRange; pageBackground?: string },
   dependencies: { createToken: () => string; now: () => number } = {
     createToken: () => {
       const bytes = crypto.getRandomValues(new Uint8Array(16))
@@ -32,6 +33,7 @@ export async function createHistoryShareSession(
   if (!url) throw new Error(`invalid history share address: ${localIp}:${serverStatus.port}`)
   const reference = buildHistoryShareReference({
     token, shotId: input.shotId, hasMeasurements: input.hasMeasurements, now: dependencies.now(),
+    chartRange: input.chartRange,
     pageBackground: input.pageBackground,
   })
   await client.setStore('easy-mode', 'historyShare', reference)

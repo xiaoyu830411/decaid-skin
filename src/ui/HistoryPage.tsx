@@ -7,7 +7,7 @@ import { formatShotDecimal, formatShotDuration } from '../shots/format'
 import { createLogger } from '../logging/logger'
 import { BackButton } from './BackButton'
 import { MetricTile } from './MetricTile'
-import { ShotChart, shotPressureMaximum } from './ShotChart'
+import { shotPressureMaximum } from './ShotChart'
 import { resolveHistoryChartLayout } from './historyChartLayout'
 import { ShotHistoryReadout } from './ShotHistoryReadout'
 import { formatProfileStepName, ShotStageCards } from './ShotStageCards'
@@ -17,6 +17,10 @@ import { useModalFocus } from './useModalFocus'
 import { HistoryDeleteDialog } from './HistoryDeleteDialog'
 import { StageReportDialog } from './StageReportDialog'
 import { HistoryShare, type HistoryShareClient } from './HistoryShare'
+import { ChartLegend } from './ChartControls'
+import { ShotChartRangeView } from './ShotChartRangeView'
+import { buildPlanSeries } from '../profiles/plan'
+import type { ShotChartRange } from '../shots/chartRange'
 
 export interface HistoryClient {
   getShots(options?: { limit?: number; offset?: number }): Promise<ShotPage>
@@ -63,6 +67,7 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
   const [detailState, setDetailState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [detailNonce, setDetailNonce] = useState(0)
   const [selectedHistorySecond, setSelectedHistorySecond] = useState<number | null>(null)
+  const [chartRange, setChartRange] = useState<ShotChartRange>('actual')
   const [detailFullscreen, setDetailFullscreen] = useState(false)
   const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle')
   const moreLoading = useRef(false)
@@ -142,6 +147,7 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
     setReportOpen(false)
     setShareOpen(false)
     setSelectedHistorySecond(null)
+    setChartRange('actual')
     setDetail(null)
     setDetailState('loading')
     const load = async () => {
@@ -185,6 +191,18 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
   const detailTitles = selected ? displayTitles(selected, t('nav.free'), t('history.otherSource')) : null
   const hasMore = records.length < total
   const replay = useMemo(() => detail ? reconstructShotReplay(detail) : null, [detail])
+  const historyPlan = useMemo(() => buildPlanSeries(detail?.profile.steps), [detail?.profile.steps])
+  const hasActualSamples = (detail?.measurements.length ?? 0) > 0
+  const effectiveChartRange: ShotChartRange = !hasActualSamples && historyPlan
+    ? 'fullPlan'
+    : historyPlan
+      ? chartRange
+      : 'actual'
+  const changeChartRange = (value: ShotChartRange) => {
+    setChartRange(value)
+    setSelectedHistorySecond(null)
+    log.info('history chart range changed', { shotId: detail?.id, value })
+  }
   const historyStartTimestamp = replay?.startedAt ?? detail?.timestamp ?? null
   const historyStart = Date.parse(historyStartTimestamp ?? '')
   const [chartStage, setChartStage] = useState<HTMLDivElement | null>(null)
@@ -418,12 +436,8 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
                 <div className="extraction-phase-track">
                   {detail.profile.steps.map((step, index) => <span key={`${index}-${step.name}`}><i>{index + 1}</i>{formatProfileStepName(step.name, t)}</span>)}
                 </div>
-                <div className="chart-legend">
-                  <span className="legend-flow">{t('extraction.flow')}</span>
-                  <span className="legend-target">{t('extraction.target')}</span>
-                  <span className="legend-pressure">{t('extraction.pressure')}</span>
-                  <span className="legend-temperature">°C</span>
-                  <span className="legend-output">{t('extraction.outputFlow')}</span>
+                <div className="chart-header-controls">
+                  <ChartLegend />
                 </div>
               </div>
               <div
@@ -432,15 +446,21 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
                 style={chartLayout && chartLayout.minStageHeight > 0 ? { minHeight: chartLayout.minStageHeight } : undefined}
               >
                 <span className="chart-unit">bar / ml/s / g/s</span>
-                <ShotChart
+                <ShotChartRangeView
                   steps={detail.profile.steps}
+                  plan={historyPlan}
                   frames={detail.measurements.map((measurement) => measurement.machine)}
                   temperatureField="groupTemperature"
                   scaleFrames={detail.measurements.flatMap((measurement) => measurement.scale ? [measurement.scale] : [])}
                   startTimestamp={historyStartTimestamp}
-                  dynamicTimeAxis
+                  timeRange={effectiveChartRange}
+                  onRangeChange={changeChartRange}
+                  canShowFullPlan={historyPlan !== null}
+                  canShowActual={hasActualSamples}
+                  allowRangeSwitch
+                  resetKey={detail.id}
                   stageBoundaries={replay?.stages}
-                  interactive
+                  interactive={hasActualSamples}
                   selectedElapsed={selectedHistorySecond}
                   onSelectTime={setSelectedHistorySecond}
                   ariaLabel={t('history.chart')}
@@ -448,6 +468,9 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
                   viewBoxHeight={chartLayout?.viewBoxHeight ?? 460}
                   pressureTickStep={chartLayout?.pressureTickStep ?? 1.5}
                 />
+                {!hasActualSamples && historyPlan === null && (
+                  <p className="chart-empty" role="status">{t('extraction.noCurveData')}</p>
+                )}
                 {selectedHistorySecond !== null && <ShotHistoryReadout
                   selectedElapsed={selectedHistorySecond}
                   historyStart={historyStart}
@@ -499,6 +522,7 @@ export function HistoryPage({ client, currentDrink = null, onBack }: HistoryPage
         client={shareClient}
         detail={detail}
         currentDrink={currentDrink}
+        chartRange={effectiveChartRange}
         subjectName={detailTitles.primary}
         triggerRef={shareTriggerRef}
         onClose={() => {

@@ -17,6 +17,7 @@ describe('萃取历史分享引用', () => {
       createdAt: 1_800_000_000_000,
       expiresAt: 1_800_000_600_000,
       hasMeasurements: true,
+      chartRange: 'actual',
     })
     expect(JSON.stringify(reference)).not.toContain('measurements')
     expect(JSON.stringify(reference)).not.toContain('profile')
@@ -38,6 +39,25 @@ describe('萃取历史分享引用', () => {
     expect(parseHistoryShareReference(legacy, reference.token)).toEqual(legacy)
     for (const pageBackground of [null, false, '#fff', 'url(javascript:alert(1))', '#GG0000']) {
       expect(parseHistoryShareReference({ ...reference, pageBackground }, reference.token)).toBeNull()
+    }
+  })
+
+  it('小引用保存 PNG 范围，旧引用缺省为实际范围并拒绝非法枚举', () => {
+    const reference = buildHistoryShareReference({
+      token: '0123456789abcdef0123456789abcdef',
+      shotId: 'shot-range',
+      hasMeasurements: true,
+      now: 1_800_000_000_000,
+      chartRange: 'fullPlan',
+    })
+    expect(reference.chartRange).toBe('fullPlan')
+    expect(parseHistoryShareReference(reference, reference.token)).toEqual(reference)
+
+    const legacy: Record<string, unknown> = { ...reference }
+    delete legacy.chartRange
+    expect(parseHistoryShareReference(legacy, reference.token)?.chartRange).toBe('actual')
+    for (const chartRange of [null, 'plan', 1, true]) {
+      expect(parseHistoryShareReference({ ...reference, chartRange }, reference.token)).toBeNull()
     }
   })
 
