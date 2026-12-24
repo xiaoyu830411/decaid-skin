@@ -3534,6 +3534,15 @@ describe('P06 自由创作', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '下一步' }))
   }
 
+  function expectSolidPlanTargets(chart: Element) {
+    for (const selector of ['.target-temperature-path', '.target-flow-path', '.target-pressure-path']) {
+      const target = chart.querySelector(selector)
+      expect(target, selector).not.toBeNull()
+      expect(target?.getAttribute('stroke-dasharray'), selector).toBeNull()
+      expect(Number(target?.getAttribute('stroke-opacity')), selector).toBe(1)
+    }
+  }
+
   function openProfileGlobal(dialog: HTMLElement) {
     const global = within(dialog).getByRole('button', { name: '03全局设定' }) as HTMLButtonElement
     if (!global.disabled) {
@@ -3643,7 +3652,7 @@ describe('P06 自由创作', () => {
     expect(chart.querySelectorAll('.pressure-tick-label').length).toBeGreaterThan(0)
     expect(chart.querySelector('.target-temperature-path')?.getAttribute('d')).not.toBe('')
     expect(chart.querySelector('.target-flow-path')?.getAttribute('stroke')).toBe('var(--chart-flow)')
-    expect(chart.querySelector('.target-flow-path')?.getAttribute('stroke-dasharray')).toBe('10 6')
+    expectSolidPlanTargets(chart)
     expect(chart.querySelector('.live-pressure-path')?.getAttribute('d')).toBe('')
     expect(chart.querySelector('.machine-target-pressure-path')?.getAttribute('d')).toBe('')
     expect(within(detail).getAllByText('计划目标').length).toBeGreaterThan(0)
@@ -3668,6 +3677,7 @@ describe('P06 自由创作', () => {
     const cards = within(dialog).getByRole('list', { name: '阶段卡片' })
     expect(preview.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const chart = within(preview).getByRole('img', { name: '计划曲线预览' })
+    expectSolidPlanTargets(chart)
     const initialFlow = chart.querySelector('.target-flow-path')?.getAttribute('d')
 
     fireEvent.click(within(dialog).getByRole('button', { name: '编辑阶段 1 泵' }))
@@ -3734,6 +3744,9 @@ describe('P06 自由创作', () => {
       const dialog = screen.getByRole('dialog')
       expect(within(dialog).getByText('1 / 3')).toBeTruthy()
       expect(within(dialog).getByRole('region', { name: '基本信息' })).toBeTruthy()
+      openProfileStages(dialog)
+      const preview = within(dialog).getByRole('region', { name: '草稿计划预览' })
+      expectSolidPlanTargets(within(preview).getByRole('img', { name: '计划曲线预览' }))
       fireEvent.click(within(dialog).getByRole('button', { name: '03全局设定' }))
       expect(within(dialog).getByText('3 / 3')).toBeTruthy()
       expect(within(dialog).getByRole('region', { name: '全局设定' })).toBeTruthy()
@@ -6418,6 +6431,8 @@ describe('P07 萃取历史', () => {
     await renderApp(client)
     fireEvent.click(await screen.findByRole('button', { name: '萃取历史' }))
     const detailRegion = await screen.findByRole('region', { name: '萃取记录详情' })
+    const summaryMetrics = within(detailRegion).getByText('萃取时长').parentElement
+    expect(summaryMetrics?.textContent).toContain('00:09')
 
     const chart = await within(detailRegion).findByRole('slider', { name: '完整萃取曲线' })
     fireEvent.keyDown(chart, { key: 'Home' })

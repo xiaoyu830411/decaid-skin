@@ -720,7 +720,7 @@ describe('Home 封面流', () => {
 
     const curve = await screen.findByRole('img', { name: 'Mixed pumps 曲线预览：2 个阶段，设定 30 秒' })
     expect(curve.querySelector('.pressure-path')?.getAttribute('d')).toBe('M240 244 L720 79')
-    expect(curve.querySelector('.flow-path')?.getAttribute('d')).toBe('M0 244 L240 68')
+    expect(curve.querySelector('.flow-path')?.getAttribute('d')).toBe('M0 244 L240 68 L240 68 L720 244')
   })
 
   it('真实目标值超出默认刻度时扩展预览范围，不裁剪曲线', async () => {
@@ -741,8 +741,8 @@ describe('Home 封面流', () => {
     await renderHome(client)
 
     const curve = await screen.findByRole('img', { name: 'High targets 曲线预览：2 个阶段，设定 30 秒' })
-    expect(curve.querySelector('.pressure-path')?.getAttribute('d')).toBe('M240 24 L720 24')
-    expect(curve.querySelector('.flow-path')?.getAttribute('d')).toBe('M0 24 L240 24')
+    expect(curve.querySelector('.pressure-path')?.getAttribute('d')).toBe('M240 244 L240 24 L720 24')
+    expect(curve.querySelector('.flow-path')?.getAttribute('d')).toBe('M0 24 L240 24 L240 244 L720 244')
   })
 
   it('左右箭头切换当前饮品、单行配方与主题色', async () => {

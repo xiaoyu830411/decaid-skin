@@ -112,6 +112,17 @@ describe('独立历史曲线 PNG 导出', () => {
     expect(full.svg).toContain('machine-target-pressure-path')
   })
 
+  it('完整计划 PNG 使用相同的换泵零轴与同刻阶跃几何', () => {
+    const completed = { ...detail, timestamp: '2026-11-26T08:09:20' }
+    const full = buildHistoryChartExportSvg(completed, { ...metadata, chartRange: 'fullPlan' })
+    const documentSvg = new DOMParser().parseFromString(full.svg, 'image/svg+xml')
+
+    expect(documentSvg.querySelector('.target-flow-path')?.getAttribute('d'))
+      .toBe('M40 430 L346.67 316 L346.67 430 L960 430')
+    expect(documentSvg.querySelector('.target-pressure-path')?.getAttribute('d'))
+      .toBe('M346.67 430 L346.67 145 L960 145')
+  })
+
   it('无实际样本时拒绝生成独立图片', () => {
     expect(() => buildHistoryChartExportSvg({ ...detail, measurements: [] }, metadata)).toThrow('noSamples')
   })

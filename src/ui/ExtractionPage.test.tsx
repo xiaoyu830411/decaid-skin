@@ -359,20 +359,29 @@ describe('萃取详情页', () => {
     expect(client.setMachineState).toHaveBeenLastCalledWith('idle')
   })
 
-  it('萃取时长累计真实 pouring 快照，不包含预热时间', async () => {
-    const { update } = await renderPage()
+  it('无 shotState 时累计真实预浸和 pouring 快照，晚到完成帧不延长总时长', async () => {
+    const { update } = await renderPage(fakeClient(), {
+      ...pouring,
+      state: 'preheating',
+      substate: 'preheating',
+      timestamp: '2026-11-14T07:59:59.000Z',
+    })
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
 
+    update({ ...pouring, substate: 'preinfusion', profileFrame: 0, timestamp: '2026-11-14T08:00:00.000Z' })
     update({ ...pouring, timestamp: '2026-11-14T08:00:06.000Z', pressure: 8.7 })
     const metrics = document.querySelectorAll('.extraction-summary-metrics > div')
-    await waitFor(() => expect(metrics[3].textContent).toBe('时长00:04'))
+    await waitFor(() => expect(metrics[3].textContent).toBe('时长00:06'))
+
+    update({ ...pouring, substate: 'pouringDone', timestamp: '2026-11-14T08:00:30.000Z', pressure: 0, flow: 0 })
+    await waitFor(() => expect(metrics[3].textContent).toBe('时长00:06'))
   })
 
-  it('shotState 提供开始与停止时刻时，时长从真实开始动态变化并在停止后锁定', async () => {
+  it('shotState 提供开始与停止时刻时，沿用 1.2.2 的实时计时主路径并在停止后锁定', async () => {
     const { client, update } = await renderPage()
     await screen.findByRole('heading', { name: '浓缩', level: 1 })
 
-    act(() => client.emitShotState(shotEvent({ machineSubstate: 'pouring', profileFrame: 1 })))
+    act(() => client.emitShotState(shotEvent()))
     update({ ...pouring, timestamp: '2026-11-14T08:00:06.400Z' })
     await waitFor(() => expect(document.querySelectorAll('.extraction-summary-metrics > div')[3].textContent).toBe('时长00:06'))
 
@@ -396,7 +405,7 @@ describe('萃取详情页', () => {
     expect(metrics[3].textContent).not.toContain('00:12')
   })
 
-  it('顶部时长从首个 pouring 开始，不计入 preinfusion 的 shotState 和快照', async () => {
+  it('顶部总时长从首个 preinfusion 机器样本开始，并在真实停止时刻锁定', async () => {
     const client = fakeClient()
     const { update } = await renderPage(client, {
       ...pouring,
@@ -423,7 +432,7 @@ describe('萃取详情页', () => {
     })))
     update({ ...pouring, timestamp: '2026-11-14T08:00:03.000Z', profileFrame: 1 })
     update({ ...pouring, timestamp: '2026-11-14T08:00:14.000Z', profileFrame: 1 })
-    await waitFor(() => expect(metric().textContent).toBe('时长00:11'))
+    await waitFor(() => expect(metric().textContent).toBe('时长00:14'))
 
     act(() => client.emitShotState(shotEvent({
       event: 'decision',
@@ -434,7 +443,7 @@ describe('萃取详情页', () => {
       decision: { kind: 'stop', reason: 'manualStop', details: null, data: null },
     })))
     update({ ...pouring, substate: 'pouringDone', timestamp: '2026-11-14T08:00:14.000Z', profileFrame: 1 })
-    await waitFor(() => expect(metric().textContent).toBe('时长00:11'))
+    await waitFor(() => expect(metric().textContent).toBe('时长00:14'))
   })
 
   it('萃取结束显示 shotState 的真实停止原因，后续收尾事件不覆盖它', async () => {
@@ -1278,7 +1287,7 @@ describe('萃取详情页', () => {
     })
     expect(chart.querySelector('.live-flow-path')?.getAttribute('d')).toBe('M40 274 L960 162')
     expect(chart.querySelector('.target-pressure-path')?.getAttribute('d')).toBe('M2340 330 L6940 120')
-    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).toBe('M40 330 L2340 190')
+    expect(chart.querySelector('.target-flow-path')?.getAttribute('d')).toBe('M40 330 L2340 190 L2340 190 L6940 330')
     expect(chart.getAttribute('viewBox')).toBe('0 0 1000 360')
     expect([...chart.querySelectorAll('.pressure-tick-label')].map((element) => element.textContent)).toEqual(['12', '9', '6', '3', '0'])
     expect([...chart.querySelectorAll('.time-tick-label')].map((element) => element.textContent)).toEqual(['0s', '1s', '2s', '3s', '4s'])

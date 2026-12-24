@@ -6447,6 +6447,11 @@ html.app-viewport-active #root {
   gap: 8px 12px;
 }
 
+.plan-chart-legend .legend-plan-target::before {
+  height: 2px;
+  background: currentColor;
+}
+
 .plan-chart-region > .extraction-chart-svg {
   flex: 1 1 0;
   width: 100%;

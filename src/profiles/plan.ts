@@ -6,6 +6,7 @@ export interface StepMarker {
   startMs: number
   endMs: number
   pump: ProfileStep['pump']
+  transition: ProfileStep['transition']
   label: string | null
 }
 
@@ -68,6 +69,7 @@ export function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined
       startMs: elapsedMs,
       endMs: elapsedMs + durationMs,
       pump: step.pump,
+      transition: step.transition === 'smooth' ? 'smooth' : 'fast',
       label: typeof step.name === 'string' ? step.name : null,
     }))
 
@@ -84,5 +86,58 @@ export function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined
     temperature: Object.freeze(temperature),
     totalDurationMs: elapsedMs,
     stepMarkers: Object.freeze(stepMarkers),
+  })
+}
+
+/** Derive continuous pump-switch geometry without mutating the nominal plan. */
+export function buildPlanDisplaySeries(plan: PlanSeries | null): PlanSeries | null {
+  if (!plan) return null
+  const pointCount = plan.stepMarkers.length * 2
+  if (plan.timeMs.length !== pointCount || plan.pressure.length !== pointCount
+    || plan.flow.length !== pointCount || plan.temperature.length !== pointCount) return null
+
+  const pressure = [...plan.pressure]
+  const flow = [...plan.flow]
+  let previousPump: ProfileStep['pump'] | null = null
+  let previousTarget = 0
+
+  for (const [index, marker] of plan.stepMarkers.entries()) {
+    const startIndex = index * 2
+    const endIndex = startIndex + 1
+    const activeStart = plan[marker.pump][startIndex]
+    const activeEnd = plan[marker.pump][endIndex]
+    if (typeof activeStart !== 'number' || !Number.isFinite(activeStart)
+      || typeof activeEnd !== 'number' || !Number.isFinite(activeEnd)) return null
+
+    const inactive = marker.pump === 'pressure' ? flow : pressure
+    inactive[startIndex] = previousPump !== null && previousPump !== marker.pump && marker.transition === 'smooth'
+      ? previousTarget
+      : 0
+    inactive[endIndex] = 0
+    previousPump = marker.pump
+    previousTarget = activeEnd
+  }
+
+  for (const key of ['pressure', 'flow'] as const) {
+    const values = key === 'pressure' ? pressure : flow
+    const firstActivation = plan.stepMarkers.findIndex((marker) => marker.pump === key)
+    if (firstActivation < 0) {
+      values.fill(null)
+      continue
+    }
+    if (firstActivation === 0) continue
+
+    const boundaryIndex = firstActivation * 2 - 1
+    for (let index = 0; index < boundaryIndex; index += 1) values[index] = null
+    values[boundaryIndex] = plan.stepMarkers[firstActivation].transition === 'smooth' ? null : 0
+  }
+
+  return Object.freeze({
+    timeMs: plan.timeMs,
+    pressure: Object.freeze(pressure),
+    flow: Object.freeze(flow),
+    temperature: plan.temperature,
+    totalDurationMs: plan.totalDurationMs,
+    stepMarkers: plan.stepMarkers,
   })
 }

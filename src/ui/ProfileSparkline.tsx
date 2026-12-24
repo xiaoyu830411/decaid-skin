@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProfileData } from '../decaid/profile'
-import { buildPlanSeries } from '../profiles/plan'
+import { buildPlanDisplaySeries, buildPlanSeries } from '../profiles/plan'
 import { planPath, profileDuration } from './profileChart'
 
 interface ProfileSparklineProps {
@@ -15,6 +15,7 @@ export function ProfileSparkline({ profile }: ProfileSparklineProps) {
   const duration = profileDuration(profile)
   const count = profile.steps.length
   const plan = useMemo(() => buildPlanSeries(profile.steps), [profile.steps])
+  const displayPlan = useMemo(() => buildPlanDisplaySeries(plan), [plan])
   return (
     <svg
       className="curve-mini profile-sparkline"
@@ -26,7 +27,7 @@ export function ProfileSparkline({ profile }: ProfileSparklineProps) {
     >
       <path
         className="flow-path"
-        d={planPath(plan, 'flow', 5)}
+        d={planPath(displayPlan, 'flow', 5)}
         stroke="var(--chart-flow)"
         strokeOpacity=".32"
         strokeWidth="1.4"
@@ -35,7 +36,7 @@ export function ProfileSparkline({ profile }: ProfileSparklineProps) {
       />
       <path
         className="pressure-path"
-        d={planPath(plan, 'pressure', 12)}
+        d={planPath(displayPlan, 'pressure', 12)}
         stroke="var(--chart-pressure)"
         strokeOpacity=".32"
         strokeWidth="1.6"

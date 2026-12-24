@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProfileStep } from '../decaid/profile'
-import { buildPlanSeries } from './plan'
+import { buildPlanDisplaySeries, buildPlanSeries } from './plan'
 
 function step(overrides: Partial<ProfileStep> = {}): ProfileStep {
   return {
@@ -32,7 +32,7 @@ describe('buildPlanSeries', () => {
       flow: [null, null],
       temperature: [93, 93],
       totalDurationMs: 12000,
-      stepMarkers: [{ index: 0, startMs: 0, endMs: 12000, pump: 'pressure', label: 'Bloom' }],
+      stepMarkers: [{ index: 0, startMs: 0, endMs: 12000, pump: 'pressure', transition: 'fast', label: 'Bloom' }],
     })
   })
 
@@ -137,13 +137,81 @@ describe('buildPlanSeries', () => {
       step({ name: 'Two', seconds: 3, pump: 'flow', pressure: undefined, flow: 2 }),
     ])
     expect(plan?.stepMarkers).toEqual([
-      { index: 0, startMs: 0, endMs: 2000, pump: 'pressure', label: 'One' },
-      { index: 1, startMs: 2000, endMs: 5000, pump: 'flow', label: 'Two' },
+      { index: 0, startMs: 0, endMs: 2000, pump: 'pressure', transition: 'fast', label: 'One' },
+      { index: 1, startMs: 2000, endMs: 5000, pump: 'flow', transition: 'fast', label: 'Two' },
     ])
     expect(plan?.totalDurationMs).toBe(5000)
     expect(Object.isFrozen(plan)).toBe(true)
     expect(Object.isFrozen(plan?.timeMs)).toBe(true)
     expect(Object.isFrozen(plan?.stepMarkers)).toBe(true)
     expect(Object.isFrozen(plan?.stepMarkers[0])).toBe(true)
+  })
+})
+
+describe('buildPlanDisplaySeries', () => {
+  it('保留首步活动几何和单泵空通道，派生结果不可变且不修改原始计划', () => {
+    const plan = buildPlanSeries([step({ seconds: 5, pressure: 8 })])
+    const display = buildPlanDisplaySeries(plan)
+
+    expect(display).not.toBe(plan)
+    expect(display?.pressure).toEqual([8, 8])
+    expect(display?.flow).toEqual([null, null])
+    expect(display?.temperature).toBe(plan?.temperature)
+    expect(display?.stepMarkers).toBe(plan?.stepMarkers)
+    expect(plan?.pressure).toEqual([8, 8])
+    expect(plan?.flow).toEqual([null, null])
+    expect(Object.isFrozen(display)).toBe(true)
+    expect(Object.isFrozen(display?.pressure)).toBe(true)
+    expect(Object.isFrozen(display?.flow)).toBe(true)
+  })
+
+  it('流量到 0 bar 压力持续 7 秒再回流量时保留原始 null，并以展示零轴连接', () => {
+    const plan = buildPlanSeries([
+      step({ pump: 'flow', seconds: 5, pressure: undefined, flow: 4 }),
+      step({ pump: 'pressure', seconds: 7, pressure: 0 }),
+      step({ pump: 'flow', seconds: 5, pressure: undefined, flow: 2 }),
+    ])
+    const display = buildPlanDisplaySeries(plan)
+
+    expect(plan?.pressure).toEqual([null, null, 0, 0, null, null])
+    expect(plan?.flow).toEqual([4, 4, null, null, 2, 2])
+    expect(display?.timeMs).toEqual([0, 5000, 5000, 12000, 12000, 17000])
+    expect(display?.pressure).toEqual([null, 0, 0, 0, 0, 0])
+    expect(display?.flow).toEqual([4, 4, 0, 0, 2, 2])
+  })
+
+  it('fast 双向换泵在边界同时完成旧通道归零和新通道阶跃', () => {
+    const display = buildPlanDisplaySeries(buildPlanSeries([
+      step({ seconds: 5, pressure: 8 }),
+      step({ pump: 'flow', seconds: 10, pressure: undefined, flow: 4 }),
+      step({ seconds: 5, pressure: 6 }),
+    ]))
+
+    expect(display?.pressure).toEqual([8, 8, 0, 0, 6, 6])
+    expect(display?.flow).toEqual([null, 0, 4, 4, 0, 0])
+  })
+
+  it('smooth 双向换泵让旧通道斜坡归零、新通道从零斜坡到目标', () => {
+    const display = buildPlanDisplaySeries(buildPlanSeries([
+      step({ seconds: 5, pressure: 8 }),
+      step({ pump: 'flow', seconds: 10, transition: 'smooth', pressure: undefined, flow: 4 }),
+      step({ seconds: 5, transition: 'smooth', pressure: 6 }),
+    ]))
+
+    expect(display?.pressure).toEqual([8, 8, 8, 0, 0, 6])
+    expect(display?.flow).toEqual([null, null, 0, 4, 4, 0])
+  })
+
+  it('无计划返回 null，同泵及温度几何保持原样', () => {
+    const plan = buildPlanSeries([
+      step({ seconds: 5, pressure: 8 }),
+      step({ seconds: 5, pressure: 6, transition: 'smooth', limiter: { value: 4, range: 0.6 } }),
+    ])
+    const display = buildPlanDisplaySeries(plan)
+
+    expect(buildPlanDisplaySeries(null)).toBeNull()
+    expect(display?.pressure).toEqual(plan?.pressure)
+    expect(display?.flow).toEqual(plan?.flow)
+    expect(display?.temperature).toBe(plan?.temperature)
   })
 })

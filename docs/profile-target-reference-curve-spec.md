@@ -1,12 +1,12 @@
-# Profile 计划目标参考曲线：需求与技术实现规格（EasyMode 1.3.2）
+# Profile 计划目标参考曲线：需求与技术实现规格（EasyMode 1.3.6）
 
 ## 1. 文档目的与状态
 
-本文档记录 EasyMode **1.3.0** 已实现并经用户确认的“三类曲线与计划目标预览”契约，以及 **1.3.2** 仅右移范围箭头的后续修订，取代早期与具体皮肤无关的通用草案。页面与视觉基线见 [DESIGN.md](./DESIGN.md)，逐页交付与 review 门槛见 [IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md)，领域术语见 [CONTEXT.md](../CONTEXT.md)。
+本文档记录 EasyMode **1.3.0** 已实现并经用户确认的“三类曲线与计划目标预览”契约、**1.3.2** 仅右移范围箭头的后续修订、**1.3.3** 整杯实际总时长修复及其验收失败、**1.3.4** 恢复 1.2.2 实时计时主路径的修订、**1.3.5** 自由创作与曲线编辑器计划目标改为不透明实线的修订，以及 **1.3.6** 换泵计划目标的连续展示几何，取代早期与具体皮肤无关的通用草案。页面与视觉基线见 [DESIGN.md](./DESIGN.md)，逐页交付与 review 门槛见 [IMPLEMENTATION-PLAN.md](./IMPLEMENTATION-PLAN.md)，领域术语见 [CONTEXT.md](../CONTEXT.md)。
 
 - 技术栈固定为 **Vite + React + TypeScript + 手写 SVG**，不引入 uPlot、ECharts 等第三方图表库，不修改官方 Decaid 后端。
-- 当前版本为 **1.3.2**。旧文字范围按钮与 1.3.0 双向滑动版本的首个 review 包及其验证记录仅作历史证据；既有 1.3.1 间距记录采用缩窄曲线视口的方案，已被用户明确否定，不作为当前交付。当前修订仅将 `<` / `>` 按钮与至少 64×64 触控区向右移动 16px，曲线大小、位置及视口尺寸不变；实现、全量门禁、三语三视口 Chrome 几何/布局验收和新 review 包均已完成，正在等待用户明确 review。未经用户针对本轮成果明确回复 review 通过，不得宣称已 review 通过，不得 commit 或 push。
-- 本轮遵循 TDD 红-绿-重构；全量门禁与生产 Chrome 隔离 HTTP/WebSocket fixture 浏览器验收由主代理统一执行，本修订目标矩阵为三语 × `844×390` / `1024×720` / `1440×900`。Decaid `simulate=1`、真实 Android 设备与真实 DE1 尚未验证，不以单元测试或 fixture 结果冒称通过。
+- 当前版本为 **1.3.6**。1.3.0 三系列、1.3.0 双向滑动及 1.3.2 箭头右移的验证记录仅作历史证据；既有 1.3.1 间距记录采用缩窄曲线视口的方案，已被用户明确否定，不作为当前交付。1.3.3 虽通过本地门禁与 Chrome fixture，但用户实际验收时实时曲线已推进而顶部时长显示 `--`，该版本验收失败并停止交付。1.3.4 保留整杯含预浸与历史指标修复，同时恢复 1.2.2 的 `shotTiming.startedAt → stoppedAt／当前 snapshot.timestamp` 实时主路径，用户随后反馈时间 bug 已修复。1.3.5 仅将自由创作与曲线编辑器 `PlanChart` 的压力、流量、温度计划目标及对应图例线样改为不透明实线。1.3.6 保留原始 `PlanSeries` 的非活动通道 `null`，另以不可变派生展示几何连接换泵：fast 使用同刻零轴阶跃，smooth 使用新阶段内双通道斜坡；首步活动几何、单泵空通道、各页面线型、实际值和机器目标缺值断段不变。1.3.6 本地全量门禁、三语 Chrome 验收和新 review 包均已完成，等待用户针对本轮换泵展示实际验收；未经用户针对本轮成果明确回复 review 通过或同意提交，不得 commit 或 push。
+- 本轮遵循 TDD 红-绿-重构；全量门禁与生产 Chrome 隔离 HTTP/WebSocket fixture 浏览器验收由主代理统一执行，本修订验收为三语 × `1024×720`。Decaid `simulate=1`、真实 Android 设备与真实 DE1 尚未验证，不以单元测试或 fixture 结果冒称通过。
 
 ## 2. 背景与三类曲线
 
@@ -79,7 +79,10 @@
 ### 6.1 曲线时间原点与顶部萃取时长
 
 - 图表 0 秒为**本杯首个有效 `preinfusion` 或 `pouring` 机器样本**；没有 `preinfusion` 时，首个 `pouring` 为 0 秒。`preheating` 不建立新一杯原点，也不推进 `reachedFrame`。
-- 顶部“萃取时长”只计算 `pouring` 阶段，不含 `preheating` 与 `preinfusion`。例如 **5 秒预浸 + 20 秒注水**：顶部萃取时长为 **20 秒**，图表实际时间范围约为 **25 秒**。`shotState.state='pouring'` 但 `machineSubstate='preinfusion'` 仍属于预浸，不得建立顶部计时起点；只有实际 `machineSubstate='pouring'` 的事件或快照可以建立该起点。
+- 顶部“萃取时长”表示整杯实际总时长，包含 `preinfusion`、全部 `pouring` 阶段与阶段间实际耗时，不含 `preheating`。例如 **5 秒预浸 + 20 秒注水**：顶部萃取时长为 **25 秒**，图表实际时间范围约为 **25 秒**。
+- 1.3.4 恢复用户确认可用的 **1.2.2 实时计时主路径**：`shotState.state='pouring'` 即建立 `shotTiming.startedAt`，包括 `machineSubstate='preinfusion'`；无该事件时，首个带有效时间戳和 `profileFrame` 的 preinfusion/pouring 机器快照也可建立起点。顶部由当前机器 `snapshot.timestamp` 推进，不再从 `firstPlottedFrame` 反推起点；图表 0 秒仍只由真实机器样本决定，shotState 不移动图表原点。
+- 实时／完成态以首个真实 `stop/abort/terminal` 决策锁定结束；权威起止不可用或没有停止事件时，回退最后一个有效 preinfusion/pouring 机器样本所形成的真实跨度。历史同样使用最后一个有效萃取机器样本；晚到的 `pouringDone`、非萃取帧与秤帧均不延长顶部时长。
+- 保留整数秒向下取整；没有有效实际样本或可用时间时显示 `--`，仅一帧有效样本显示 `00:00`。任何情况都不使用 Profile 计划总秒数冒充实际总时长。
 - 机器与秤样本只减去该原点，保留真实相对偏移；不合成 `(0, 0)` 测量点，不把较晚秤帧回填到 0 秒，不插值。
 
 ### 6.2 时钟模式
@@ -136,6 +139,7 @@ interface StepMarker {
   readonly startMs: number
   readonly endMs: number
   readonly pump: 'pressure' | 'flow'
+  readonly transition: 'fast' | 'smooth'
   readonly label: string | null
 }
 ```
@@ -143,8 +147,8 @@ interface StepMarker {
 要求：
 
 - 所有通道数组与 `timeMs` 等长；返回值及内部数组、标记均 `Object.freeze`。
-- 非活动控制通道写 `null`，表示路径断开，不表示数值零。
-- `totalDurationMs` 等于所有有效步骤名义时长之和；`stepMarkers` 在展开时一并计算。
+- 非活动控制通道写 `null`，表示该阶段未控制此通道，不表示数值零；该原始缺值语义不由展示连接改写。
+- `totalDurationMs` 等于所有有效步骤名义时长之和；`stepMarkers` 在展开时一并计算，并把 `transition` 规范化为 `'smooth'` 或 `'fast'`，供冻结计划独立派生换泵展示几何。
 - 仅在 Profile `steps` 引用变化或首帧冻结时重新展开，不在每帧快照中重算。
 
 ### 7.2 字段级校验（禁止补零）
@@ -202,6 +206,7 @@ function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined): Plan
       startMs: elapsedMs,
       endMs: elapsedMs + durationMs,
       pump: step.pump,
+      transition: smooth ? 'smooth' : 'fast',
       label: typeof step.name === 'string' ? step.name : null,
     }))
 
@@ -222,6 +227,19 @@ function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined): Plan
 }
 ```
 
+### 7.5 换泵派生展示几何（1.3.6）
+
+`buildPlanDisplaySeries(plan)` 只读取已生成、可能已冻结的 `PlanSeries` 及其 `stepMarkers`，返回新的不可变展示对象；压力与流量使用新数组，时间、温度、标记和总时长复用原始不可变引用。原始 `buildPlanSeries` 结果、Profile、Shot 与冻结计划均不被修改，派生过程也不读取后来可能变化的外部 `steps`。
+
+- **fast 换泵**：旧通道在上一阶段终点与同刻新阶段起点之间竖直降到 `0`；新通道在同刻由展示零点竖直升到本步目标。换泵后的非活动期间沿零轴展示。
+- **smooth 换泵**：旧通道在新阶段内从上一活动目标斜坡降到 `0`，新通道同时从 `0` 斜坡升到目标；换泵后的非活动期间沿零轴展示。
+- **首步与单泵边界**：首步活动通道几何不变；从未激活的另一条通道仍全为 `null`，单泵 Profile 不新增零线。某通道首次以 fast 激活时只补换泵边界的展示零点；首次以 smooth 激活时保留原始 `0 → target` 起点，均不补出首步之前的整段零线。
+- **合法零目标**：活动目标 `0 bar` 是有效值；派生零轴只解决视觉连续性，不把“活动目标为 0”与“非活动展示零轴”伪装成不同的机器事实，也不为此新增图例。
+- **不改变名义计划**：同泵几何、温度、总时长、limiter／exit／重量／容量规则不变；不预测限制器或实际换步。实际曲线与机器实时目标不使用该派生数组。
+- **异常降级**：展示数组长度与步骤标记不一致，或活动起止点不是有限数时返回 `null`，不伪造展示曲线。
+
+主页／向导 Sparkline 与共享 `ShotChart`（自由创作、编辑器、实时、完成态、历史及 PNG）均把派生展示对象传给同一 `planPath`；`planPath` 对前导 `null` 与其他非法点的保护仍保留。各页面既有线型和透明度不变。
+
 ## 8. 视觉规范
 
 ### 8.1 通道颜色与线型
@@ -238,7 +256,8 @@ function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined): Plan
 | 系列 | 线型 | 透明度 | 说明 |
 | --- | --- | --- | --- |
 | 实际曲线 | 实线（无 dash） | `1` | 随真实样本逐帧延伸 |
-| 计划目标 | 同通道色长虚线 `stroke-dasharray="10 6"` | `.32` | 固定完整名义计划 |
+| 计划目标（自由创作与曲线编辑器 `PlanChart`） | 同通道色实线（无 dash） | `1` | 1.3.5 起独立计划预览使用不透明实线，图例线样同步 |
+| 计划目标（主页／向导、实时／完成态／历史及 PNG） | 同通道色长虚线 `stroke-dasharray="10 6"` | `.32` | 保持原契约，固定完整名义计划 |
 | 机器实时目标 | 同通道色短虚线 `stroke-dasharray="4 5"` | `.75` | 随机器快照逐帧延伸 |
 
 ### 8.2 系列范围、图例与阶段竖线
@@ -251,7 +270,7 @@ function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined): Plan
 ### 8.3 路径平滑
 
 - **实际曲线**：使用单调三次 Bezier（Fritsch–Carlson 切线约束）平滑，保证**无过冲**；有效点不足 3 个或相邻 `x` 非递增时退化为直线段。
-- **计划目标**：按第 7.3 节展开为 `M`/`L` 折线（`fast` 阶跃、`smooth` 线性斜坡）。
+- **计划目标**：按第 7.3 节展开原始名义几何，再按第 7.5 节派生换泵展示几何，以 `M`/`L` 折线绘制（fast 同刻阶跃、smooth 线性斜坡）；换泵连接不再因原始非活动 `null` 产生中间断段。
 - **机器实时目标**：使用 `M`/`L` 直线连接，不额外平滑，忠实呈现固件上报的阶跃与动态设定值。
 
 ## 9. 实时采样与异常降级
@@ -260,7 +279,7 @@ function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined): Plan
 
 - 机器快照中的 `pressure`、`flow`、`targetPressure`、`targetFlow`、`mixTemperature`、`groupTemperature`、`targetMixTemperature`、`steamTemperature`、`profileFrame` 缺失或为 `null` 时保持缺省；若为错误类型、非有限数或越界，**仅将该字段降级为 `null`**（非法 `timestamp` 则省略该字段）并记录 `warn` 日志，**保留同帧其他有效数据**，不再因单个可选字段非法丢弃整帧。
 - `state.state` 或 `state.substate` 缺失/非法时仍拒绝整帧。
-- 某字段为 `null` 或非有限数时，对应系列在该处断开，下一有效点以 `M` 重新起笔：**不跨缺口连接、不补零**；计划目标不受影响。
+- 机器实时目标或实际曲线的某字段为 `null` 或非有限数时，对应系列在该处断开，下一有效点以 `M` 重新起笔：**不跨缺口连接、不补零**；计划目标的派生换泵零轴不属于该真实采样规则，见第 7.5 节。
 
 ### 9.2 首帧冻结与断连
 
@@ -284,10 +303,10 @@ function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined): Plan
 
 ## 11. 渲染与性能
 
-- 每类系列独立生成 SVG `<path>`：遇 `null` 或非有限值以 `M` 断点；计划与机器目标段内使用 `L`；实际曲线使用单调三次 Bezier `C`。
+- 每类系列独立生成 SVG `<path>`。实际曲线与机器实时目标遇 `null` 或非有限值以 `M` 断点，段内分别使用单调三次 Bezier `C` 与直线 `L`；计划目标先把原始 `PlanSeries` 派生为第 7.5 节的展示对象，再由 `planPath` 以前导缺值保护和 `M`/`L` 绘制，不能删除通用缺值保护来冒充连续几何。
 - 使用 `clipPath` 将曲线限制在绘图区内，避免污染坐标轴与右侧留白。
 - 所有曲线与网格线使用 `vector-effect="non-scaling-stroke"`，响应式缩放不改变线宽与虚线比例。
-- `PlanSeries` 通过不可变引用与 memoization 缓存，展开复杂度为 O(步骤数)；响应式尺寸变化只重算显示坐标，不重算计划数据。
+- 原始 `PlanSeries` 与派生展示对象均通过不可变引用与 memoization 缓存，展开和派生复杂度为 O(步骤数)；响应式尺寸变化只重算显示坐标，不重算计划数据。
 - 高频快照按帧合并渲染；显示降采样不得修改原始历史记录，不简单丢弃长萃取开头数据。
 
 ## 12. 状态与异常速查表
@@ -311,22 +330,31 @@ function buildPlanSeries(steps: readonly ProfileStep[] | null | undefined): Plan
 - **AC-1 无机器完整预览**：无机器连接时，主页、向导③、自由创作与编辑器②均能按各自数据源显示完整计划曲线。
 - **AC-2 编辑即时刷新**：编辑器②修改步骤压力、流量、时长或过渡方式后，未保存 draft 预览立即更新；输入无效数值时整图隐藏并提示。
 - **AC-3 首帧冻结与 Workflow 边界**：首帧前成功取得 Workflow 时，本杯计划冻结，外部切换 Profile 不影响本杯；首帧时在途/失败/无效则本杯无计划且不迟到补出。
-- **AC-4 时间原点与顶部时长**：含 5 秒预浸 + 20 秒注水时，图表从预浸首帧计 0 秒（实际约 25 秒），顶部萃取时长显示 20 秒。
+- **AC-4 时间原点与顶部总时长**：含 5 秒预浸 + 20 秒注水时，图表从预浸首帧计 0 秒，顶部萃取时长显示 25 秒；实时主路径恢复 1.2.2 的 `shotTiming.startedAt`，shotState `state='pouring'` 在 preinfusion 也能建立起点，机器快照无 shotState 时可建立；实时／完成态在真实停止事件锁定，无停止事件与历史均取最后有效萃取机器样本，晚到 `pouringDone` 和秤帧不延长；无有效样本显示 `--`，仅一帧显示 `00:00`。
 - **AC-5 提前换步不拉伸**：计划第 20 秒换步而机器第 8 秒换步时，计划仍在第 20 秒换步，机器目标在第 8 秒变化。
 - **AC-6 范围箭头与双向滑动**：完成态/历史默认 `actual`，裸 `<` 触发完整计划整图从右向左覆盖，`fullPlan` 的裸 `>` 触发整图向右退出；两种箭头连同至少 64×64 触控区均相对原位置右移 16px，曲线与视口几何不变。动画约 280ms，期间锁定箭头且不排队，非目标层不可交互或被辅助技术读取；减少动态效果时直接切换；新杯/换 Shot 取消旧动画并恢复 `actual`。实际超时后两种视图均保留全部实际样本。
 - **AC-7 字段级降级与断连**：单字段非法仅断开对应系列并保留同帧其余数据；断连不造点；缺时间戳按整杯固定时钟模式单调推进。
 - **AC-8 空态降级**：无有效计划隐藏进入 `fullPlan` 的箭头；无实际有记录时 Profile 仅显示 `fullPlan`、隐藏返回箭头且禁 PNG；两者皆无显示“无曲线数据”并隐藏所有范围箭头。
-- **AC-9 视觉与图例**：实线、长虚线、短虚线与通道色符合第 8 节；图例只解释不显隐切换；无计划阶段竖线，无机器实时温度；箭头为裸图标、至少 64×64 透明触控区且三语名称正确。
+- **AC-9 视觉与图例**：实线、长虚线、短虚线与通道色符合第 8 节；自由创作及曲线编辑器新建／编辑／副本的压力、流量、温度计划目标均为不透明实线，图例线样同步，其他页面和 PNG 仍保持计划长虚线；图例只解释不显隐切换；无计划阶段竖线，无机器实时温度；箭头为裸图标、至少 64×64 透明触控区且三语名称正确。
 - **AC-10 分享跟随**：PNG 跟随最终 `actual`/`fullPlan`，不导出动画中间帧；`.shot.json` 与 `.profile.json` 不受切换影响；无测量样本时仅禁 PNG。
+- **AC-11 换泵连续展示**：流量 → 压力 `0 bar`／7 秒 → 流量时原始非活动通道仍为 `null`，展示路径以零轴和同刻阶跃连续；fast 双向换泵同刻归零与阶跃，smooth 双向换泵双通道斜坡。首步活动几何、单泵空通道、同泵、温度与 limiter 规则不变；主页／向导、自由创作／编辑器、实时／完成态／历史及 PNG 均使用同一展示几何，实际值与机器目标的真实缺值仍断开。
 
 ## 14. 测试与验证边界
 
-- **纯函数单元测试**：空步骤、单步、压力/流量泵、`fast` 阶跃、同泵 `smooth`、首步/跨泵 `smooth`、非活动通道 `null`、零秒步骤、越界/非有限/缺失字段返回 `null`、累计时长与 `stepMarkers`、`exit`/重量/limiter 不改变几何、返回值不可变。
+- **纯函数单元测试**：空步骤、单步、压力/流量泵、`fast` 阶跃、同泵 `smooth`、首步/跨泵 `smooth`、原始非活动通道 `null`、零秒步骤、越界/非有限/缺失字段返回 `null`、累计时长与含规范化 `transition` 的 `stepMarkers`、`exit`/重量/limiter 不改变几何、原始与派生返回值不可变。1.3.6 增加流量 → `0 bar` 压力／7 秒 → 流量、fast／smooth 双向换泵、首步与单泵边界、派生不修改原始计划的精确数组断言。
 - **时钟与会话测试**：整杯固定时钟模式、中途缺时间戳用本地单调增量、时间不倒退、首帧冻结、新杯清空并重置 `actual`、首帧 Workflow 未就绪不补计划、断连不造点。
-- **组件与绘图测试**：三类系列颜色/线型/透明度、图例无显隐切换、无计划阶段竖线、无机器实时温度、Sparkline 无轴无图例、`null` 产生 `M` 断点、单调 Bezier 无过冲、`clipPath` 与 `non-scaling-stroke`、draft 无效提示、切换不持久化。新增左右裸箭头、目标不可用完全隐藏、双向整图层、动画锁定与结束清理、减少动态效果、快速点击、新杯/换 Shot 中断、普通/全屏历史与回读清除。
-- **分享测试**：PNG 跟随 `actual`/`fullPlan`，两个 JSON 不受切换影响，无测量样本禁 PNG 但可分享 JSON。
-- **验证边界**：所有实现遵循 TDD 红-绿-重构；全量测试、类型检查、生产构建与生产 Chrome 隔离 HTTP/WebSocket fixture（本修订为三语 × `844×390` / `1024×720` / `1440×900`）由主代理执行并留存证据。浏览器 fixture 不等同于 Decaid `simulate=1`、真实 Android WebView、真实局域网或真实 DE1 验收；1.3.2 本轮新 review 包须经用户明确真机 review 通过后方可提交，未验证项不得冒称通过。
+- **组件与绘图测试**：三类系列颜色/线型/透明度、图例无显隐切换、无计划阶段竖线、无机器实时温度、Sparkline 无轴无图例、实际值与机器目标 `null` 产生 `M` 断点、计划目标换泵连续路径、单调 Bezier 无过冲、`clipPath` 与 `non-scaling-stroke`、draft 无效提示、切换不持久化。1.3.5 增加 `PlanChart` 三条计划目标及图例的不透明实线、自由创作与编辑器新建／编辑／副本入口，以及共享 `ShotChart` 默认虚线、Sparkline、实时／历史与 PNG 非回归。1.3.6 对 Sparkline、PlanChart、ShotChart、主页、实时与 PNG 增加精确连续几何断言。既有左右裸箭头、目标不可用完全隐藏、双向整图层、动画锁定与结束清理、减少动态效果、快速点击、新杯/换 Shot 中断、普通/全屏历史与回读清除继续保留。
+- **分享测试**：PNG 跟随 `actual`/`fullPlan`，两个 JSON 不受切换影响，无测量样本禁 PNG 但可分享 JSON；完整计划 PNG 对 fast 换泵使用与屏幕图表相同的精确零轴和同刻阶跃路径。
+- **验证边界**：所有实现遵循 TDD 红-绿-重构；全量测试、类型检查、生产构建与生产 Chrome 隔离 HTTP/WebSocket fixture 由主代理执行并留存证据，1.3.6 本修订执行三语 × `1024×720`，不得沿用旧版结果冒称本轮覆盖。浏览器 fixture 不等同于 Decaid `simulate=1`、真实 Android WebView、真实局域网或真实 DE1 验收；1.3.6 新 review 包须经用户明确 review 通过后方可提交，未验证项不得冒称通过。
 
 **1.3.0 双向滑动基线的最终本地结果**：定向 2 个文件、80 项测试通过；默认时区与 `TZ=UTC` 全量测试各 44 个文件、898/898 项通过；类型检查、生产构建与差异检查通过。三语三视口生产 Chrome 验收合计 63/63 场景、918 项检查，0 console error、0 page error、0 意外出网；最终报告为 `20261219-001928-99adb7`（844×390）、`20261219-002044-cd0ae2`（1024×720）、`20261219-002201-fb7d7f`（1440×900）。该历史 review 包 `artifacts/easy-mode-profile-range-slide-v2-review.zip` 已完成 CRC、路径安全、独立解压及当时最终 `dist/` 逐文件字节一致性校验，SHA-256 为 `086f7f43493f44c1fd9dd94e22e785934fb547df90e42f3616b5d0572cef1179`。
 
 **1.3.2 仅右移箭头的最终本地结果**：定向 3 个文件、81 项测试通过；默认时区与 `TZ=UTC` 全量测试各 45 个文件、899/899 项通过；类型检查、生产构建与差异检查通过。三语三视口生产 Chrome 验收合计 **63/63 场景、1,314 项检查**，0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触；最终报告为 `20261219-092658-920ee4`（844×390）、`20261219-092811-50c2d2`（1024×720）、`20261219-092924-91aecb`（1440×900）。旧版/新版静止 actual 层及 viewport 对拍共 **144 个矩形、720 个几何值**，最大差异 **0px**；右移触控区通过祖先裁切与 `elementFromPoint` 实际命中检查。新 review 包 `artifacts/easy-mode-chart-range-arrow-offset-v1.3.2-review.zip` 含 15 个文件，压缩后 **1,039,991 bytes**、未压缩 **2,614,873 bytes**，SHA-256 为 `f839950c290c9fdcebfa60fd9a4ade9b0872cc3d7de6b5831f2d81a95fe638b6`；CRC、路径安全、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。证据保存在 `artifacts/chart-range-arrow-offset-v1.3.2/`。Decaid `simulate=1`、Android、真实手机扫码/LAN 与真实 DE1 未验证，等待用户明确 review，未提交、未 push。
+
+**1.3.3 整杯实际总时长的最终本地结果**：定向测试先出现预期的 6 项红灯，实现后 3 个文件、427/427 项通过；默认时区与 `TZ=UTC` 全量测试各 45 个文件、900/900 项通过；类型检查、生产构建与最终差异检查通过。生产 Chrome 159.0.8154.110 基于最终 `dist` 和隔离 HTTP/WebSocket fixture 完成三语 × `1024×720` 验收，最终报告 `20261221-181329-5ad99e` 为 **21/21 场景、441 项检查**，0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触；实时／完成态顶部为 `00:14`，历史为 `00:34`，阶段卡仍保留各自阶段时长。新 review 包 `artifacts/easy-mode-extraction-total-duration-v1.3.3-review.zip` 含 15 个文件，压缩后 **1,039,987 bytes**、未压缩 **2,614,955 bytes**，SHA-256 为 `6c0b994e4c37c5218bc8d0bde2e7c885ad46a1ffd8ad297079889f6273d4d8d5`；CRC、路径安全、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。证据保存在 `artifacts/extraction-total-duration-v1.3.3/`。**随后用户实际验收发现实时曲线已推进而顶部仍显示 `--`，1.3.3 验收未通过并停止交付，由 1.3.4 恢复 1.2.2 实时计时主路径；旧包与结果仅保留为失败复盘证据，不得称为用户验收通过。**本次修复未提交、未 push。
+
+**1.3.4 恢复 1.2.2 实时计时主路径的本地结果**：旧契约回归测试先因 `00:04` 而非 `00:06` 红灯，恢复后转绿并在真实停止后锁定 `00:10`；定向 3 个文件、427/427 项通过，默认时区与 `TZ=UTC` 全量测试各 45 个文件、900/900 项通过，类型检查、生产构建与差异检查通过。首次 Chrome 报告 `20261222-181548-f57227` 虽为 21/21 场景、441 项检查，但 shotState 与首个机器样本同刻，不能区分 1.2.2 主路径和 1.3.3 错误路径；随后将 shotState 起点提前 2 秒、保持图表首帧与 14 秒实际范围不变，最终报告 `20261222-182059-18a7b4` 为三语 × `1024×720` **21/21 场景、441 项检查**，运行中／完成态均为 `00:16`，明确排除会显示 `00:14` 的旧错误推导，历史为 `00:34`。三语均 0 console error、0 page error，0 意外出网，真实 Decaid `:8080` 未接触；主代理已查看最终运行中、完成态和历史截图，运行中不再显示 `--`。新 review 包 `artifacts/easy-mode-extraction-total-duration-v1.3.4-review.zip` 含 15 个文件，压缩后 **1,039,981 bytes**、未压缩 **2,614,800 bytes**，SHA-256 为 `90556e30283ac579c9950b7b42aa92fb5ff931461dd44876c1c1ef9b6c255d50`；CRC、路径安全、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。证据保存在 `artifacts/extraction-total-duration-v1.3.4/`。**以上仅为本地与隔离 fixture 结果；随后用户反馈时间 bug 已修复。Decaid `simulate=1`、Android、真实手机/LAN 与真实 DE1 未由本代理验证，未提交、未 push。**
+
+**1.3.5 自由创作与编辑器计划目标不透明实线的本地结果**：组件与图例红测先出现预期的 3 项失败，自由创作、编辑器新建、编辑／副本入口红测分别失败；实现后组件与图例 8/8、入口集成 3/3 通过。跨页面定向矩阵为 8 个文件、448/448 项通过，默认时区与 `TZ=UTC` 全量测试各 47 个文件、903/903 项通过，类型检查、生产构建与差异检查通过。生产 Chrome 159.0.8154.110 基于最终 `dist` 和隔离 HTTP/WebSocket fixture 完成三语 × `1024×720` 验收，最终报告 `20261222-211656-70751b` 为 **21/21 场景、462 项检查**。三语均验证自由创作、编辑器初始与恢复预览的压力／流量／温度目标无 dash、`stroke-opacity=1` 且图例为实线；实时、完成态、历史仍保持 `10 6`／`.32` 计划虚线和 `4 5`／`.75` 机器目标短虚线，主页／向导 Sparkline 与 PNG 由既有契约测试保护。三语均 0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触；主代理已查看自由创作、编辑器、实时和历史最终截图。新 review 包 `artifacts/easy-mode-plan-target-solid-v1.3.5-review.zip` 含 15 个文件，压缩后 **1,040,157 bytes**、未压缩 **2,615,157 bytes**，SHA-256 为 `fba1d51e781a39b2d8866fe8b391dcd476c08078f832f0c76542f4487a2d926e`；CRC、路径安全、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。证据保存在 `artifacts/plan-target-solid-v1.3.5/`。**以上仅为本地与隔离 fixture 结果，等待用户针对本轮样式实际验收；Decaid `simulate=1`、Android、真实手机/LAN 与真实 DE1 未由本代理验证，未提交、未 push。**
+
+**1.3.6 换泵计划目标连续展示的本地结果**：6 个定向文件先出现 13 项预期失败，最小实现后同组 **184/184 项通过**；默认时区全量预检为 47 个文件、909/909 项通过，新增 PNG 精确路径测试为 6/6 项通过。最终默认时区与 `TZ=UTC` 全量测试各 **47 个文件、910/910 项通过**，独立类型检查、生产构建和差异检查通过。首轮 Chrome 报告 `20261224-122811-125744` 为 9/21 场景，失败来自验收脚本漏写共享阶段边界重复坐标并对动态历史图误用固定 360 高度；实际路径均已通过单一连续子路径检查。保留该失败报告并只修正验收预期后，最终报告 `20261224-123013-1b987b` 在生产 Chrome 159.0.8154.110、三语 × `1024×720` 下取得 **21/21 场景、477 项检查通过**，覆盖主页 fast 换泵、自由创作／编辑器／完成态／历史 smooth 换泵的精确几何及全部既有契约；三语均 0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触。主代理已查看主页、向导、自由创作、编辑器、完成态和历史关键截图。新 review 包 `artifacts/easy-mode-pump-switch-continuity-v1.3.6-review.zip` 含 15 个文件，压缩后 **1,040,893 bytes**、未压缩 **2,617,478 bytes**，SHA-256 为 `64b79e25c2b8fb4fa32e480af9d6aaa38e28648e9b0a6eaec86b2b4bee220b22`；manifest id/version、根目录结构、CRC、路径安全、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。证据保存在 `artifacts/pump-switch-continuity-v1.3.6/`。**以上仅为本地与隔离 fixture 结果，等待用户针对本轮换泵展示实际验收；Decaid `simulate=1`、Android、真实手机/LAN 与真实 DE1 未由本代理验证，未提交、未 push。**
