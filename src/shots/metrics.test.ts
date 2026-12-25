@@ -2,15 +2,31 @@ import { describe, expect, it } from 'vitest'
 import { calculateShotMetrics } from './metrics'
 
 describe('Shot 共享指标', () => {
-  it('萃取时长只计算 pouring 阶段，不包含预热和完成帧', () => {
+  it('萃取时长覆盖预浸到最后的真实萃取样本，不包含预热、完成帧和晚到秤帧', () => {
     const metrics = calculateShotMetrics([
-      { substate: 'preheating', elapsedSeconds: 0 },
-      { substate: 'pouring', elapsedSeconds: 2 },
-      { substate: 'pouring', elapsedSeconds: 6 },
-      { substate: 'pouringDone', elapsedSeconds: 7 },
+      { substate: 'preheating', elapsedSeconds: -2 },
+      { substate: 'preinfusion', elapsedSeconds: 0 },
+      { substate: 'preinfusion', elapsedSeconds: 2 },
+      { substate: 'pouring', elapsedSeconds: 5 },
+      { substate: 'pouring', elapsedSeconds: 10 },
+      { substate: 'pouringDone', elapsedSeconds: 30, weightGrams: 36.4 },
     ])
 
-    expect(metrics.durationSeconds).toBe(4)
+    expect(metrics.durationSeconds).toBe(10)
+  })
+
+  it('没有有效萃取样本时时长缺失，仅一帧时总时长为零', () => {
+    expect(calculateShotMetrics([
+      { substate: 'preheating', elapsedSeconds: 0 },
+      { substate: 'pouringDone', elapsedSeconds: 30 },
+    ]).durationSeconds).toBeNull()
+    expect(calculateShotMetrics([
+      { substate: 'preinfusion', elapsedSeconds: Number.NaN },
+      { substate: 'pouring', elapsedSeconds: Number.POSITIVE_INFINITY },
+    ]).durationSeconds).toBeNull()
+    expect(calculateShotMetrics([
+      { substate: 'preinfusion', elapsedSeconds: 4 },
+    ]).durationSeconds).toBe(0)
   })
 
   it('出杯液重取末帧有效秤重，无秤数据时才使用并标记人工记录', () => {

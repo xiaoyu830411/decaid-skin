@@ -76,6 +76,41 @@ describe('ShotChart 三系列与时间范围', () => {
     expect(container.querySelector('.machine-target-temperature-path')).toBeNull()
   })
 
+  it('仅显式 solid 计划目标改为不透明实线，实际与机器目标线型不变', () => {
+    const container = chart({ planTargetStyle: 'solid' })
+
+    for (const selector of ['.target-temperature-path', '.target-flow-path', '.target-pressure-path']) {
+      const target = path(container, selector)
+      expect(target.getAttribute('stroke-dasharray'), selector).toBeNull()
+      expect(Number(target.getAttribute('stroke-opacity')), selector).toBe(1)
+    }
+    expect(path(container, '.machine-target-pressure-path').getAttribute('stroke-dasharray')).toBe('4 5')
+    expect(Number(path(container, '.machine-target-pressure-path').getAttribute('stroke-opacity'))).toBe(0.75)
+    expect(path(container, '.live-pressure-path').getAttribute('stroke-dasharray')).toBeNull()
+    expect(Number(path(container, '.live-pressure-path').getAttribute('stroke-opacity'))).toBe(1)
+  })
+
+  it('流量到 0 bar 压力再回流量时以零轴和同刻阶跃连续展示换泵', () => {
+    const container = chart({
+      steps: [
+        { ...steps[0], seconds: 5, flow: 4 },
+        { name: 'Zero pressure', pump: 'pressure', transition: 'fast', sensor: 'coffee', temperature: 93, seconds: 7, volume: 0, weight: null, pressure: 0 },
+        { ...steps[0], seconds: 5, flow: 2 },
+      ],
+      frames: [],
+      timeRange: 'fullPlan',
+    })
+
+    expect(path(container, '.target-flow-path').getAttribute('d')).toBe(
+      'M40 106 L310.59 106 L310.59 330 L689.41 330 L689.41 218 L960 218',
+    )
+    const pressure = path(container, '.target-pressure-path').getAttribute('d') ?? ''
+    expect(pressure.match(/M/g)).toHaveLength(1)
+    expect(pressure).toContain('M310.59 330')
+    expect(pressure).toContain('L689.41 330')
+    expect(pressure).toMatch(/L960 330$/)
+  })
+
   it('实际值和机器目标缺值时断开，不跨缺口平滑或补零', () => {
     const container = chart({
       frames: [

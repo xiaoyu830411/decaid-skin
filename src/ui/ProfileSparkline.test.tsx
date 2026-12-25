@@ -60,7 +60,7 @@ describe('ProfileSparkline 紧凑计划预览', () => {
     expect(svg.querySelector('line, text, g')).toBeNull()
   })
 
-  it('复用名义计划几何：fast 阶跃、smooth 从零斜坡及跨泵断开', () => {
+  it('复用名义计划几何：fast 阶跃及 smooth 换泵时双通道连续斜坡', () => {
     const fast = renderSparkline(profile([
       step({ seconds: 10, pressure: 9 }),
       step({ seconds: 20, pressure: 3 }),
@@ -71,7 +71,7 @@ describe('ProfileSparkline 紧凑计划预览', () => {
       step({ seconds: 10, pressure: 9, transition: 'smooth' }),
       step({ seconds: 20, pump: 'flow', pressure: undefined, flow: 4, transition: 'smooth' }),
     ]))
-    expect(smooth.querySelector('.pressure-path')?.getAttribute('d')).toBe('M0 244 L240 79')
+    expect(smooth.querySelector('.pressure-path')?.getAttribute('d')).toBe('M0 244 L240 79 L240 79 L720 244')
     expect(smooth.querySelector('.flow-path')?.getAttribute('d')).toBe('M240 244 L720 68')
   })
 

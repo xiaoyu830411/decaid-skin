@@ -6243,12 +6243,14 @@ html.app-viewport-active #root {
 }
 
 .free-detail {
+  --free-chart-min-height: 150px;
+  --free-temporary-min-height: 138px;
   display: grid;
-  grid-template-rows: auto minmax(110px, 1fr) auto;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
   gap: 12px;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .free-detail-heading {
@@ -6292,12 +6294,12 @@ html.app-viewport-active #root {
 
 .free-detail-heading p.is-expanded {
   display: block;
-  height: auto;
-  overflow: visible;
+  height: 6.2em;
+  overflow-y: auto;
   -webkit-line-clamp: unset;
 }
 
-.free-profile-notes.has-overflow:not(.is-expanded) p {
+.free-profile-notes.has-overflow p {
   padding-right: 72px;
 }
 
@@ -6316,10 +6318,10 @@ html.app-viewport-active #root {
 }
 
 .free-profile-notes.is-expanded .free-profile-notes-toggle {
-  position: static;
+  position: absolute;
   display: flex;
   align-items: center;
-  margin: 4px 0 0 auto;
+  margin: 0;
 }
 
 .free-detail-actions {
@@ -6394,7 +6396,7 @@ html.app-viewport-active #root {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, .42fr);
   gap: 24px;
-  min-height: 0;
+  min-height: min-content;
 }
 
 .free-chart {
@@ -6447,10 +6449,20 @@ html.app-viewport-active #root {
   gap: 8px 12px;
 }
 
+.plan-chart-legend .legend-plan-target::before {
+  height: 2px;
+  background: currentColor;
+}
+
 .plan-chart-region > .extraction-chart-svg {
   flex: 1 1 0;
   width: 100%;
   min-height: 150px;
+}
+
+.free-chart .plan-chart-region > .extraction-chart-svg {
+  flex: 1 1 0;
+  min-height: var(--free-chart-min-height);
 }
 
 .profile-draft-preview {
@@ -6510,6 +6522,7 @@ html.app-viewport-active #root {
 
 .free-temporary-settings {
   min-width: 0;
+  min-height: var(--free-temporary-min-height);
   padding: 12px 16px;
   border-radius: 18px;
   background: rgba(255, 252, 247, .52);
@@ -6679,6 +6692,61 @@ html.app-viewport-active #root {
 
   .free-footer .wizard-action {
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 1100px) and (min-width: 901px) and (min-height: 521px) and (max-height: 640px) {
+  .free-detail {
+    --free-chart-min-height: 96px;
+    --free-temporary-min-height: 96px;
+    gap: 2px;
+  }
+
+  .free-detail-heading h2 {
+    margin-top: 0;
+  }
+
+  .free-profile-notes {
+    margin-top: 2px;
+  }
+
+  .free-temporary-settings {
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+
+  .free-temporary-settings > header {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .free-temporary-settings h3,
+  .free-brew-ratio {
+    font-size: 12px;
+  }
+
+  .free-temporary-settings header p {
+    display: none;
+  }
+
+  .free-temporary-tabs {
+    gap: 8px;
+    margin-top: 4px;
+  }
+
+  .free-temporary-tabs button {
+    padding: 6px 8px;
+    border-radius: 9px;
+    font-size: 9px;
+  }
+
+  .free-temporary-tabs strong {
+    font-size: 18px;
+  }
+
+  .free-temporary-adjustment {
+    gap: 8px;
+    margin-top: 4px;
   }
 }
 
@@ -7497,7 +7565,9 @@ html.app-viewport-active #root {
   }
 
   .free-detail {
-    grid-template-rows: auto minmax(64px, 1fr) auto;
+    --free-chart-min-height: 96px;
+    --free-temporary-min-height: 96px;
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
     gap: 2px;
   }
 
@@ -7554,13 +7624,18 @@ html.app-viewport-active #root {
   }
 
   .free-profile-notes.is-expanded {
-    min-height: 0;
+    min-height: 44px;
   }
 
   .free-detail-heading p {
     height: 3.41em;
     font-size: 11px;
     -webkit-line-clamp: 2;
+  }
+
+  .free-detail-heading p.is-expanded {
+    height: 3.41em;
+    overflow-y: auto;
   }
 
   .free-detail-actions {
@@ -7856,6 +7931,40 @@ html.app-viewport-active #root {
   .library-footer {
     flex-basis: 64px;
     min-height: 64px;
+  }
+}
+
+@media (max-height: 520px) {
+  .free-detail {
+    --free-chart-min-height: 48px;
+    gap: 0;
+  }
+
+  .free-detail-heading h2 {
+    margin-top: 0;
+    line-height: 1;
+  }
+
+  .free-profile-notes {
+    margin-top: 0;
+  }
+
+  .free-detail-heading p {
+    height: 1.705em;
+    -webkit-line-clamp: 1;
+  }
+
+  .free-chart .plan-chart-legend {
+    margin: 2px 0;
+  }
+
+  .free-temporary-settings {
+    padding: 4px 8px;
+  }
+
+  .free-temporary-tabs,
+  .free-temporary-adjustment {
+    margin-top: 2px;
   }
 }
 

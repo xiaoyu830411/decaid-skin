@@ -12,7 +12,7 @@ function declarationsFor(selector: string, source = css): string {
 }
 
 describe('自由创作 Notes CSS 源码契约', () => {
-  it('桌面收起状态固定四行，展开后才恢复自然高度', () => {
+  it('桌面收起固定四行，展开保持同一高度并在介绍内部滚动', () => {
     // jsdom 不计算真实布局；此契约不代替浏览器或真机视觉验收。
     const collapsed = declarationsFor('.free-detail-heading p')
     expect(collapsed).toMatch(/\bdisplay:\s*-webkit-box\b/)
@@ -21,9 +21,14 @@ describe('自由创作 Notes CSS 源码契约', () => {
     expect(collapsed).toMatch(/-webkit-line-clamp:\s*4\b/)
 
     const expanded = declarationsFor('.free-detail-heading p.is-expanded')
-    expect(expanded).toMatch(/\bheight:\s*auto\b/)
-    expect(expanded).toMatch(/\boverflow:\s*visible\b/)
+    expect(expanded).toMatch(/\bheight:\s*6\.2em\b/)
+    expect(expanded).toMatch(/\boverflow-y:\s*auto\b/)
     expect(expanded).toMatch(/-webkit-line-clamp:\s*unset\b/)
+    expect(expanded).not.toMatch(/\boverflow:\s*visible\b/)
+
+    const toggle = declarationsFor('.free-profile-notes.is-expanded .free-profile-notes-toggle')
+    expect(toggle).toMatch(/position:\s*absolute/)
+    expect(toggle).not.toMatch(/position:\s*static/)
   })
 
   it('小横屏收起状态固定两行，不沿用桌面四行', () => {

@@ -451,7 +451,7 @@ TDD 红灯保存在 `artifacts/extraction-live-temperature-metric-v1/unit-red.lo
 
 ### EasyMode 1.3.0 计划目标参考曲线与三系列对照（已合并，待真机 review 与发布）
 
-本轮在既有手写 SVG `ShotChart` 与 `ProfileSparkline` 上落地三类曲线（实际、计划目标、机器实时目标）与四个计划预览入口，版本统一为 `1.3.0`，最终契约见 `docs/profile-target-reference-curve-spec.md` 与 `docs/DESIGN.md`「曲线三系列与计划预览（1.3.0）」。`PlanSeries` 由 `Profile.steps` 严格校验后展开并不可变缓存，禁止 `finiteOrZero` 补零；编辑器 draft 无效时隐藏整图并提示。主页当前饮品与向导第③步各卡片使用紧凑 Sparkline（仅压力/流量，无轴无图例）；自由创作与编辑器第②步使用带轴、刻度、图例与计划温度的完整计划图，编辑器 draft 即时刷新。主页/自由创作叠加本杯温度覆盖；实时萃取只使用首个有效萃取帧之前已成功取得的宿主 Workflow，在途/失败/无效则本杯无计划、不迟到补出、不回退旧本地 Profile；完成态与历史使用 Shot 内嵌记录时 Profile 与 `measurements`。
+本轮在既有手写 SVG `ShotChart` 与 `ProfileSparkline` 上落地三类曲线（实际、计划目标、机器实时目标）与四个计划预览入口，版本统一为 `1.3.0`，最终契约见 `docs/profile-target-reference-curve-spec.md` 与 `docs/DESIGN.md`「曲线三系列与计划预览（1.3.7）」。`PlanSeries` 由 `Profile.steps` 严格校验后展开并不可变缓存，禁止 `finiteOrZero` 补零；编辑器 draft 无效时隐藏整图并提示。主页当前饮品与向导第③步各卡片使用紧凑 Sparkline（仅压力/流量，无轴无图例）；自由创作与编辑器第②步使用带轴、刻度、图例与计划温度的完整计划图，编辑器 draft 即时刷新。主页/自由创作叠加本杯温度覆盖；实时萃取只使用首个有效萃取帧之前已成功取得的宿主 Workflow，在途/失败/无效则本杯无计划、不迟到补出、不回退旧本地 Profile；完成态与历史使用 Shot 内嵌记录时 Profile 与 `measurements`。
 
 曲线 0 秒统一为首个有效 preinfusion 或 pouring 机器样本，顶部萃取时长仍只计 pouring。运行中使用由真实样本驱动的实际范围，不以计划总时长为下限；完成态与历史默认实际范围、可切完整计划，每杯/每 Shot 独立不持久化，实际超时两种视图均保留全部实际，切换只改坐标与裁切。视觉统一为实际实线 `opacity: 1`、计划同通道色长虚线 `10 6` / `.32`、机器目标同通道色短虚线 `4 5` / `.75`，通道色为压力 `#c86b7c`、流量 `#258fb8`、温度 `#8e7b6d`、出杯流速 `#219878`，弃用共用灰蓝 `--chart-target`；图例只解释不显隐切换，不画计划阶段竖线，不含机器实时温度。机器快照可选字段非法按字段降为 `null` 并保留同帧有效数据，缺时间戳按整杯固定时钟模式以本地单调增量推进。完成态与历史分享 PNG 跟随当前范围，Shot JSON 与 Profile JSON 始终完整；无测量样本仍禁 PNG、可分享 JSON。
 
@@ -478,6 +478,62 @@ TDD 红灯保存在 `artifacts/extraction-live-temperature-metric-v1/unit-red.lo
 本修订最终默认时区与 `TZ=UTC npm test` 均为 **45 个测试文件、899/899 项测试通过**；独立 `npm run typecheck`、`npm run build` 与 `git diff --check` 通过。生产 Chrome 159.0.8154.110 基于最终 `dist` 和隔离 HTTP/WebSocket fixture 完成三语 × `844×390` / `1024×720` / `1440×900` 验收，最终报告依次为 `20261219-092658-920ee4`、`20261219-092811-50c2d2`、`20261219-092924-91aecb`；每视口均为三语 **21/21 场景、438 项检查**，合计 **63/63 场景、1,314 项检查**，0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未连接或修改。验收覆盖右移 16px、溢出触控区实际命中、完成态/普通历史/全屏几何、原双向动画、分享、减少动态效果与中断；旧版/新版对拍共 **144 个矩形、720 个几何值**，最大差异 **0px**。早期失败报告与复测证据均保留在 `artifacts/chart-range-arrow-offset-v1.3.2/`。
 
 本轮新 review 包为 `artifacts/easy-mode-chart-range-arrow-offset-v1.3.2-review.zip`，**1,039,991 bytes**，SHA-256 `f839950c290c9fdcebfa60fd9a4ade9b0872cc3d7de6b5831f2d81a95fe638b6`；15 个文件、2,614,873 未压缩字节，manifest id `easy-mode`、版本 `1.3.2`、根目录 `index.html`/`manifest.json`、路径安全、CRC、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。**本地验证与新包构建已完成，已随源分支提交 `15f512f` 合并入 `main`；待真机 review 通过后 push 与发布，Decaid `simulate=1`、Android、真实手机扫码/LAN 与真实 DE1 均未验证。**
+
+#### 顶部萃取时长统一为整杯实际总时长（1.3.3，用户验收未通过，由 1.3.4 取代）
+
+用户通过真实界面截图复核指出：图表实际总范围约 16–17 秒，顶部却显示 00:12；原因是旧契约只计算 pouring，排除了 preinfusion。经重新访谈确认，实时运行、完成态和历史详情的顶部“萃取时长”统一为从首个有效 preinfusion/pouring 机器样本开始的整杯实际总时长，包含预浸、全部阶段和阶段间实际耗时，不使用可能更早的 shotState 事件替代首帧。
+
+实时／完成态以首个真实 `stop/abort/terminal` 锁定结束；没有停止事件时使用最后一个有效萃取机器样本，历史同样以最后一个有效萃取机器样本结束。晚到的 `pouringDone`、非萃取帧和秤帧不延长顶部时长，Profile 计划秒数不得冒充实际时长；保留整数秒向下取整，无有效样本显示 `--`，仅一帧显示 `00:00`。阶段卡、阶段报告、曲线横轴、时刻回读和分享规则不变。
+
+定向测试先在 3 个文件、427 项中出现预期的 6 项红灯，再以同一矩阵取得 **427/427 项通过**；证据保存在 `artifacts/extraction-total-duration-v1.3.3/tdd/`。最终默认时区与 `TZ=UTC npm test` 均为 **45 个测试文件、900/900 项测试通过**；独立类型检查、生产构建与最终差异检查通过。
+
+生产 Chrome 159.0.8154.110 基于最终 `dist` 和隔离 HTTP/WebSocket fixture 完成三语 × `1024×720` 验收，最终报告为 `20261221-181329-5ad99e`，共 **21/21 场景、441 项检查**，0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触。实时／完成态顶部均为 `00:14`，历史顶部为 `00:34`，阶段卡仍保留各自阶段时长；最终构建的哈希资源文件名与验收构建一致。
+
+本轮 review 包为 `artifacts/easy-mode-extraction-total-duration-v1.3.3-review.zip`，**1,039,987 bytes**，SHA-256 `6c0b994e4c37c5218bc8d0bde2e7c885ad46a1ffd8ad297079889f6273d4d8d5`；15 个文件、2,614,955 未压缩字节，manifest id `easy-mode`、版本 `1.3.3`、根目录 `index.html`/`manifest.json`、路径安全、CRC、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。全部门禁、浏览器报告、截图、打包和独立校验证据保存在 `artifacts/extraction-total-duration-v1.3.3/`。**1.3.3 的本地验证与包构建虽已完成，但用户实际验收时实时曲线已推进约 5 秒、顶部时长仍显示 `--`，验收未通过，该版本停止交付；本次修复未提交、未 push，Decaid `simulate=1`、Android、真实手机扫码/LAN 与真实 DE1 均未由本代理验证。**
+
+#### 恢复 1.2.2 实时计时主路径（1.3.4，用户反馈时间 bug 已修复）
+
+用户指出 1.2.2 的实际计时正确，要求对照旧实现。代码对比确认：1.2.2 使用 `shotTiming.startedAt → stoppedAt／当前 snapshot.timestamp`；shotState `state='pouring'` 即建立起点，不要求 `machineSubstate='pouring'`，首个有效 preinfusion/pouring 机器快照同样可建立起点。后续版本把两处限为 pouring，1.3.3 又将主路径改为从 `firstPlottedFrame` 反推，破坏了已验证链路。
+
+1.3.4 恢复上述三处 1.2.2 行为，保留整杯含 preinfusion 的共享指标、历史最后有效萃取样本结束、真实停止锁定及晚到完成帧不延长等修复；图表原点、阶段卡、报告与分享不变。恢复旧契约的测试先因实时显示 `00:04` 而非 `00:06` 红灯，恢复后转绿，停止后锁定 `00:10`。此前针对“缺主机时间戳”的推测性本地停止时钟方案已撤销，不进入交付。最终定向 3 个文件、427/427 项通过，默认时区与 `TZ=UTC` 全量测试各 45 个文件、900/900 项通过，独立类型检查、生产构建与差异检查通过。
+
+首次 Chrome 报告 `20261222-181548-f57227` 虽通过 21/21 场景、441 项检查，但 shotState 起点与首个机器样本同刻，无法区分 1.2.2 主路径与 1.3.3 错误推导。验收 fixture 随后改为 shotState 比首个机器样本早 2 秒，图表实际范围仍保持 14 秒；最终报告 `20261222-182059-18a7b4` 在生产 Chrome 159.0.8154.110、三语 × `1024×720` 下取得 **21/21 场景、441 项检查**，运行中与完成态均为 `00:16`，会显示 `00:14` 的 1.3.3 推导不能通过此 fixture，历史为 `00:34`。三语均 0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触；最终运行中、完成态和历史截图已由主代理查看，运行中不再显示 `--`。
+
+本轮 review 包为 `artifacts/easy-mode-extraction-total-duration-v1.3.4-review.zip`，**1,039,981 bytes**，SHA-256 `90556e30283ac579c9950b7b42aa92fb5ff931461dd44876c1c1ef9b6c255d50`；15 个文件、2,614,800 未压缩字节，manifest id `easy-mode`、版本 `1.3.4`、根目录 `index.html`/`manifest.json`、路径安全、CRC、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。全部门禁、两次 Chrome 报告、最终截图、打包和独立校验证据保存在 `artifacts/extraction-total-duration-v1.3.4/`。**本地验证与新包构建已完成，用户随后反馈时间 bug 已修复；未提交、未 push，Decaid `simulate=1`、Android、真实手机扫码/LAN 与真实 DE1 均未由本代理验证。**
+
+#### 自由创作与编辑器计划目标不透明实线（1.3.5，本地验证完成，等待用户 review）
+
+用户确认自由创作和曲线编辑器只有计划目标，要求压力、流量、计划温度目标由 `10 6` 长虚线、`.32` 透明度改为不透明实线，图例线样同步；新建、编辑既有曲线和另存副本三种入口一致。主页／向导 Sparkline、实时／完成态／历史及 PNG 的计划目标仍为长虚线，机器实时目标、实际曲线、通道颜色、几何和交互均不变。
+
+实现限定在现有 `PlanChart` 边界：只有它向 `ShotChart` 显式传入 `planTargetStyle="solid"`，共享 `ShotChart` 默认仍为虚线；图例通过 `.plan-chart-legend` 作用域覆盖线样。组件与图例红测先出现 3 项失败，自由创作、编辑器新建、编辑／副本集成红测分别失败；实现后组件与图例 **8/8**、入口集成 **3/3** 通过。跨页面定向矩阵为 **8 个文件、448/448 项**，默认时区与 `TZ=UTC` 全量测试各 **47 个文件、903/903 项**，独立类型检查、生产构建与差异检查通过。
+
+生产 Chrome 159.0.8154.110 基于最终 `dist` 和隔离 HTTP/WebSocket fixture 完成三语 × `1024×720` 验收，最终报告 `20261222-211656-70751b` 为 **21/21 场景、462 项检查**。三语均验证自由创作与编辑器目标无 dash、`stroke-opacity=1` 且图例为实线；实时、完成态和历史仍为 `10 6`／`.32` 计划虚线及 `4 5`／`.75` 机器目标短虚线，主页／向导 Sparkline 与 PNG 非回归由既有契约覆盖。三语均 0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触；主代理已查看自由创作、编辑器、实时和历史最终截图。
+
+本轮 review 包为 `artifacts/easy-mode-plan-target-solid-v1.3.5-review.zip`，**1,040,157 bytes**，SHA-256 `fba1d51e781a39b2d8866fe8b391dcd476c08078f832f0c76542f4487a2d926e`；15 个文件、2,615,157 未压缩字节，manifest id `easy-mode`、版本 `1.3.5`、根目录 `index.html`/`manifest.json`、路径安全、CRC、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。全部红绿测试、门禁、浏览器报告、截图、打包和独立校验证据保存在 `artifacts/plan-target-solid-v1.3.5/`。**本地验证与新包构建已完成，等待用户针对本轮样式实际验收；未提交、未 push，Decaid `simulate=1`、Android、真实手机扫码/LAN 与真实 DE1 均未由本代理验证。**
+
+#### 换泵计划目标连续展示（1.3.6，用户 review 通过，已提交）
+
+用户以流量 → 压力 `0 bar`／7 秒 → 流量的界面截图指出换泵缺口，并确认直接修复 EasyMode、保留原始 `PlanSeries` 的非活动 `null`，只增加派生展示几何。全部计划目标入口与 PNG 使用相同连接规则，沿用各页面现有计划线型，不新增图例；fast 换泵同刻完成旧通道归零与新通道阶跃，smooth 换泵在新阶段内完成双通道斜坡。首步活动几何与单泵空通道不变，不预测 limiter 或实际换步，实际值和机器实时目标的真实缺值仍断开。
+
+实现新增纯函数 `buildPlanDisplaySeries`，只依赖不可变 `PlanSeries` 及新增规范化 `StepMarker.transition`，避免外部 Profile 编辑改变已冻结计划；`ShotChart` 与 `ProfileSparkline` 对三条计划路径／两条 Sparkline 路径使用派生对象，纵轴上限、时长、范围和分享数据仍读取原始计划。TDD 红测为 **6 个文件、13 项预期失败／171 项通过**，最小实现后同组 **184/184 项通过**；默认时区全量预检 **47 个文件、909/909 项通过**。分享 PNG 另增加 fast 换泵精确路径断言，定向 **6/6 项通过**。红绿与预检证据保存在 `artifacts/pump-switch-continuity-v1.3.6/`。
+
+版本已统一为 `1.3.6`；最终默认时区与 `TZ=UTC` 全量测试各 **47 个文件、910/910 项通过**，独立类型检查、生产构建和差异检查通过。首轮 Chrome 报告 `20261224-122811-125744` 为 9/21 场景，失败来自验收脚本漏写共享边界重复坐标并对动态历史图误用固定 360 高度，而非计划路径断段；保留失败报告并只修正验收预期后，最终报告 `20261224-123013-1b987b` 在生产 Chrome 159.0.8154.110、三语 × `1024×720` 下取得 **21/21 场景、477 项检查通过**。三语均 0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触；主代理已查看主页、向导、自由创作、编辑器、完成态和历史关键截图。
+
+本轮 review 包为 `artifacts/easy-mode-pump-switch-continuity-v1.3.6-review.zip`，**1,040,893 bytes**，SHA-256 `64b79e25c2b8fb4fa32e480af9d6aaa38e28648e9b0a6eaec86b2b4bee220b22`；15 个文件、2,617,478 未压缩字节，manifest id `easy-mode`、版本 `1.3.6`、根目录 `index.html`/`manifest.json`、路径安全、CRC、独立 `unzip -t` 及与最终 `dist/` 的逐文件字节一致性均通过。全部红绿测试、门禁、两轮浏览器报告、截图、打包和独立校验证据保存在 `artifacts/pump-switch-continuity-v1.3.6/`。**用户已明确 review 通过，累计最终交付已提交为 `6f203e90a079881776a350f3d64365516aa6bb3c`（`修复整体计时并完善计划曲线展示`）；已随本次合并提交合入 `main`、未 push。Decaid `simulate=1`、Android、真实手机扫码/LAN 与真实 DE1 均未由本代理验证，用户 review 仅绑定上述当时版本与安装包。**
+
+#### 自由创作完整曲线无遮挡（1.3.7，已合并，待真机 review）
+
+用户真机截图确认自由创作详情的完整曲线下半部被“本杯临时参数”覆盖。代码调查确认不是计划路径缺段或 SVG 内部裁切，而是中间 Grid 行被压缩后，SVG 按 `min-height:150px` 溢出并被后绘制卡片覆盖；旧验收只检查中心命中，没有比较图表底边与临时参数顶边。用户明确右栏不能滚动，通过缩小临时参数非交互高度并设置最小高度、曲线自适应且设置最小高度修复；曲线编辑器继续滚动且不在本轮修改范围。
+
+最终契约为：常规桌面 SVG／临时参数最小 `150px`／`138px`，`901–1100px` 宽且 `521–640px` 高为 `96px`／`96px`，既有紧凑布局曲线下限 `96px`，高度不超过 `520px` 时为 `48px`／`96px`；保留全部参数、粉水比、滑杆及 64px 触控区。长介绍展开固定在原头部高度并内部滚动，底栏始终可达；`844×390` 只承诺默认三参数与三个滑杆状态。只改自由创作作用域 CSS，不改计划数据、路径 `d`、`viewBox` 或线型。
+
+TDD 红测新增 `src/ui/freeCreationLayoutCss.test.ts` 并更新 Notes CSS 契约；测试解析器首次对重复媒体查询和多行选择器产生两项工具失败，修正后真实产品红测为 **2 个文件、5 项预期失败／3 项通过**。最小实现后同组 **4 个文件、8/8 项通过**，自由创作与共享图表定向回归 **6 个文件、360/360 项通过**；默认时区和 UTC 全量预检各 **48 个文件、914/914 项通过**，独立类型检查与差异检查通过。旧 1.3.6 的浏览器复现保留在报告 `20261225-182052-3c4c51`：既有 21 个场景通过，新几何矩阵出现 495 个预期失败。
+
+首轮 1.3.7 生产 Chrome 报告 `20261225-182624-ff6f32` 为 **21/24 场景通过、48 个几何断言失败**：其中 `1000×561` 是验收工具把临时参数下限误写为 138px，实际契约和实现均为 96px；`844×390` 则仍有约 2–8px 的真实产品缺口。保留失败证据，修正工具阈值，并为极矮屏标题行高、Grid 零间距和临时参数 padding／margin 增加独立红测后再转绿；未降低 48px 曲线、96px 临时参数或 64px 触控下限。
+
+最终默认时区与 `TZ=UTC` 全量测试各 **48 个文件、914/914 项通过**，独立类型检查、生产构建和 `git diff --check` 通过。生产 Chrome 159.0.8154.110 基于正式 `dist` 和隔离 HTTP/WebSocket fixture 的最终报告 `20261225-183754-84eb6c` 为 **24/24 场景、6,501 条断言通过**，其中既有三语 × `1024×720` 基线 21/21 通过，三语自由创作矩阵完整覆盖 `1000×561`、`1024×720`、`1340×800` 的默认、三个滑杆、长介绍展开和真实保存提示，以及 `844×390` 的默认与三个滑杆。三语均 0 console error、0 page error、0 意外出网，真实 Decaid `:8080` 未接触；主代理已查看四个视口、三个滑杆、Notes 展开／保存提示和编辑器关键截图。
+
+本轮 review 包为 `artifacts/easy-mode-free-creation-chart-visibility-v1.3.7-review.zip`，**1,041,280 bytes**，SHA-256 `c2b6d2d21b82fc34cb59cf0de514205126eb9d535f7670c7948a5e2f82f34b21`；15 个文件、2,620,268 未压缩字节，manifest id `easy-mode`、版本 `1.3.7`、根目录 `index.html`/`manifest.json`、路径安全、CRC、独立 `unzip -t` 及与最终 `dist/` 的逐文件逐字节一致性均通过。全部红绿测试、失败与最终浏览器报告、截图、门禁、打包和独立校验证据保存在 `artifacts/free-creation-chart-visibility-v1.3.7/`。**本地验证与源 review 包构建已完成，源提交 `2084b7ca03a533d7640cc200e48f74c3c0514d15` 已随本次合并提交合入 `main`、未 push；等待用户针对新合并提交与 merge-v2 review 包明确回复真机 review 通过。Decaid `simulate=1`、Android、真实手机扫码/LAN 与真实 DE1 均未由本代理验证。**
 
 ## 1. 统一基线
 
@@ -513,6 +569,11 @@ TDD 红灯保存在 `artifacts/extraction-live-temperature-metric-v1/unit-red.lo
 | P03-F2 | 计划目标参考曲线与三系列对照（1.3.0） | 本地严格校验展开不可变 `PlanSeries`（非法返回 `null`，不补零）；主页当前饮品与向导③各卡片 Sparkline（仅压力/流量、无轴无图例），自由创作与编辑器②完整计划图（含计划温度、draft 常驻即时预览、无效隐藏整图并提示）；主页/自由创作叠加本杯温度覆盖；萃取仅取首帧前已成功取得的宿主 Workflow 并首帧冻结，在途/失败/无效不回退不补出；历史用 Shot 内嵌 Profile 与 measurements。图表原点取首个 preinfusion/pouring，顶部时长只计 pouring；运行中实际范围不设计划下限，完成态/历史默认实际范围可切完整计划（每杯独立不持久化，超时保留全部实际，只改坐标与裁切）。实际实线、计划长虚线 `10 6`/`.32`、机器目标短虚线 `4 5`/`.75` 共用通道色，弃用 `--chart-target`；图例只解释，无计划阶段竖线与机器实时温度；快照字段级降级、整杯固定时钟、断连不造点；PNG 跟随范围，两个 JSON 始终完整，无样本禁 PNG。 | P05-F2、P07-F4 | 实现完成，1.3.0 本地验证与 review 包构建完成；本地及 UTC 各 44 文件/895 测试通过，三语 × 1024×720 隔离 Chrome fixture 21/21 场景与 252 项断言通过；待用户明确 review，未提交；Decaid simulate、Android、真实手机/LAN 与真机未验证 |
 | P03-F3 | 范围箭头与双向覆盖滑动 | 完成态、普通历史和历史全屏以右缘裸 `<`/`>` 取代文字范围按钮，64×64 透明触控区与三语名称；完整计划整图约 280ms 从右覆盖进入、向右退出，实际层静止，固定非图内容；动画锁定、减少动态效果、不可用隐藏、新杯/换 Shot 中断与回读清除；ShotChart 几何、范围独立性和静态 PNG/JSON 分享不变。 | P03-F2 | 实现完成；定向 2 文件/80 测试、默认及 UTC 各 44 文件/898 测试、类型检查、生产构建与差异检查通过；三语三视口 Chrome 63/63 场景、918 检查通过；新 review 包 `artifacts/easy-mode-profile-range-slide-v2-review.zip`（1,039,884 bytes，SHA-256 `086f7f43493f44c1fd9dd94e22e785934fb547df90e42f3616b5d0572cef1179`）已构建并校验；待用户明确 review，未提交、未 push，Decaid simulate、Android、真实手机/LAN 与真机未验证 |
 | P03-F4 | 范围箭头仅右移 16px（1.3.2） | 完成态、普通历史和历史全屏只把 `<` / `>` 图标与至少 64×64 触控区从原位置右移 16px，允许超出曲线区域右边界；曲线大小、位置、视口尺寸、页面布局、动画和分享不变，不采用缩窄视口方案。 | P03-F3 | 实现与定向 3 文件/81 项测试通过；默认及 UTC 各 45 文件/899 项测试、类型检查、生产构建与差异检查通过；三语三视口 Chrome 63/63 场景、1,314 项检查通过，144 个矩形/720 个几何值对拍最大差异 0px；新 review 包 `artifacts/easy-mode-chart-range-arrow-offset-v1.3.2-review.zip`（1,039,991 bytes，SHA-256 `f839950c290c9fdcebfa60fd9a4ade9b0872cc3d7de6b5831f2d81a95fe638b6`）已构建并校验；旧 1.3.1 缩窄视口方案不作交付；待用户明确 review，未提交、未 push，Decaid simulate、Android、真实手机/LAN 与真机未验证 |
+| P03-F5 | 顶部萃取时长统一为整杯实际总时长（1.3.3） | 实时、完成态和历史从首个有效 preinfusion/pouring 机器样本起算整杯实际总时长，包含预浸、全部阶段和阶段间耗时；实时／完成态以真实停止事件锁定，无停止事件与历史均取最后有效萃取机器样本，晚到完成帧和秤帧不延长；保留整数秒向下取整与缺失降级，阶段卡、报告、曲线范围和分享不变。 | P03-F4 | 本地门禁及 Chrome fixture 通过，但用户实际验收出现实时曲线推进、顶部仍为 `--`，验收未通过并由 P03-F6 取代；旧包和证据保留，未提交、未 push |
+| P03-F6 | 恢复 1.2.2 实时计时主路径（1.3.4） | 恢复 `shotTiming.startedAt → stoppedAt／当前 snapshot.timestamp`；shotState `state='pouring'` 包括 preinfusion 即建立起点，首个有效 preinfusion/pouring 机器快照也可建立；保留整杯含预浸、历史指标、停止锁定、图表原点与分享规则。 | P03-F5 | 旧契约回归测试先红后绿，定向 3 文件/427 项、默认及 UTC 各 45 文件/900 项、类型检查、生产构建与差异检查通过；可区分新旧计时路径的三语 Chrome 21/21 场景、441 检查通过，运行/完成 `00:16`、历史 `00:34`；新 review 包 `artifacts/easy-mode-extraction-total-duration-v1.3.4-review.zip`（1,039,981 bytes，SHA-256 `90556e30283ac579c9950b7b42aa92fb5ff931461dd44876c1c1ef9b6c255d50`）已构建并独立校验；待用户重新实际验收，未提交、未 push，Decaid simulate、Android、真实手机/LAN 与真机未验证 |
+| P03-F7 | 自由创作与编辑器计划目标不透明实线（1.3.5） | 自由创作详情与曲线编辑器②新建／编辑／副本的压力、流量、温度计划目标及图例线样改为不透明实线；仅限 `PlanChart`，其他页面、PNG、实际曲线、机器目标、颜色、几何和交互不变。 | P03-F6 | 组件与图例、入口集成测试先红后绿，跨页面定向 8 文件/448 项、默认及 UTC 各 47 文件/903 项、类型检查、生产构建与差异检查通过；三语 Chrome 21/21 场景、462 检查通过，目标页实线且实时/历史保持虚线；新 review 包 `artifacts/easy-mode-plan-target-solid-v1.3.5-review.zip`（1,040,157 bytes，SHA-256 `fba1d51e781a39b2d8866fe8b391dcd476c08078f832f0c76542f4487a2d926e`）已构建并独立校验；待用户实际验收，未提交、未 push，Decaid simulate、Android、真实手机/LAN 与真机未验证 |
+| P03-F8 | 换泵计划目标连续展示（1.3.6） | 保留原始 `PlanSeries` 非活动 `null`，新增不可变派生展示几何；fast 同刻旧通道归零／新通道阶跃，smooth 新阶段内双通道斜坡，非活动期间沿零轴展示；首步与单泵空通道不变，不预测 limiter。主页／向导、自由创作／编辑器、实时／完成态／历史及 PNG 共用该几何，各页面线型不变；实际值与机器目标真实缺值仍断开。 | P03-F7 | 6 文件红测 13 项预期失败后同组 184/184 转绿，默认全量预检 47 文件/909 项、PNG 定向 6/6 通过；最终默认及 UTC 各 47 文件/910 项、类型检查、生产构建与差异检查通过；三语 Chrome 最终 21/21 场景、477 检查通过；新 review 包 `artifacts/easy-mode-pump-switch-continuity-v1.3.6-review.zip`（1,040,893 bytes，SHA-256 `64b79e25c2b8fb4fa32e480af9d6aaa38e28648e9b0a6eaec86b2b4bee220b22`）已构建并独立校验；用户 review 通过，累计最终交付已提交 `6f203e9`；已随本次合并提交合入 `main`、未 push，Decaid simulate、Android、真实手机/LAN 与真机未由本代理验证 |
+| P03-F9 | 自由创作完整曲线无遮挡（1.3.7） | 自由创作右栏不滚动；图表行按内容最小高度布局，SVG 自适应剩余空间，临时参数紧凑且不遮挡；常规／较矮／极矮视口的 SVG 下限为 150／96／48px，临时参数下限为 138／96／96px；保留全部调节、64px 触控与底栏可达，长介绍在原头部内滚动。编辑器及其他页面、计划路径与线型不变；844×390 只承诺默认和滑杆状态。 | P03-F8 | 本地验证和 review 包构建完成；默认及 UTC 各 48 文件/914 项、类型检查、生产构建与差异检查通过；三语 Chrome 最终 24/24 场景、6,501 条断言通过，覆盖四个约定视口及 844×390 默认／三个滑杆；新包 `artifacts/easy-mode-free-creation-chart-visibility-v1.3.7-review.zip`（1,041,280 bytes，SHA-256 `c2b6d2d21b82fc34cb59cf0de514205126eb9d535f7670c7948a5e2f82f34b21`）已独立校验；源提交 `2084b7c` 已随本次合并提交合入 `main`；待用户针对新合并提交与 merge-v2 review 包明确回复真机 review 通过，未 push，Decaid simulate、Android、真实手机/LAN 与真机未由本代理验证 |
 | F11 | 全链路与发布候选 | 移除所有占位，验证所有入口和返回路径；PWA/离线静态资源、横屏与竖屏提示、844×390 和桌面横屏、三语完整性、≥64dp 触控、对比度与减少动态效果。审计日志、外部数据校验、异步清理和敏感信息；运行完整测试/类型检查/生产构建并检查 zip。执行浏览器、Decaid simulate 与真机分级验收，修复发现的问题。 | P10 | 待开始 |
 
 P05-F2 本轮安装包为 `artifacts/easy-mode-drink-optional-fields-v1-review.zip`，1,031,763 bytes，SHA-256 `780a4c280418671c960ea713d7c09fece7e27d70155a9715a3bc0dab85ce241d`；15 个文件的 manifest id `easy-mode`、版本 `1.2.1`、根目录 `index.html`/`manifest.json`、路径安全、CRC、独立 `unzip -t`、文件清单及与最终 `dist/` 的逐文件字节一致性均通过。校验报告为 `artifacts/easy-mode-drink-optional-fields-v1-review.verification.json`，门禁、浏览器报告、最终截图及调试记录保存在排他目录 `artifacts/drink-optional-fields-v1-validation/`。本轮获得明确真机 review 通过前不提交、不 push。

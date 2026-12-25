@@ -20,8 +20,9 @@ export function calculateShotMetrics(
   measurements: ShotMeasurement[],
   manualYieldGrams?: number | null,
 ): ShotMetrics {
-  const pouringTimes = measurements
-    .filter((measurement) => measurement.substate === 'pouring' && Number.isFinite(measurement.elapsedSeconds))
+  const extractionTimes = measurements
+    .filter((measurement) => (measurement.substate === 'preinfusion' || measurement.substate === 'pouring')
+      && Number.isFinite(measurement.elapsedSeconds))
     .map((measurement) => measurement.elapsedSeconds)
   const temperatures = measurements
     .filter((measurement) => measurement.substate === 'pouring'
@@ -48,8 +49,8 @@ export function calculateShotMetrics(
     peakPressureBar: pressures.length > 0 ? Math.max(...pressures) : null,
     lastPressureBar: pressures.length > 0 ? pressures[pressures.length - 1] : null,
     lastFlowMlPerSecond: flows.length > 0 ? flows[flows.length - 1] : null,
-    durationSeconds: pouringTimes.length > 0
-      ? Math.max(...pouringTimes) - Math.min(...pouringTimes)
+    durationSeconds: extractionTimes.length > 0
+      ? Math.max(...extractionTimes) - Math.min(...extractionTimes)
       : null,
     actualYield: (() => {
       for (let index = measurements.length - 1; index >= 0; index -= 1) {

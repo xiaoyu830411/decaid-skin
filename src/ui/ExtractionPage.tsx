@@ -229,7 +229,7 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
       }
       return {
         shotId: event.shotId ?? base.shotId,
-        startedAt: event.state === 'pouring' && event.machineSubstate === 'pouring'
+        startedAt: event.state === 'pouring'
           ? base.shotId === null ? event.timestamp : base.startedAt ?? event.timestamp
           : base.startedAt,
         stoppedAt: stopsShot ? base.stoppedAt ?? event.timestamp : base.stoppedAt,
@@ -335,7 +335,7 @@ export function ExtractionPage({ client, snapshot, connection, returnLabel, sour
           : stage)
         return {
           ...current,
-          startedAt: snapshot.substate === 'pouring' ? current.startedAt ?? timestamp : current.startedAt,
+          startedAt: current.startedAt ?? timestamp,
           reachedFrame: frame,
           stages: [...stages, { frame, startedAt: timestamp, endedAt: null, endReason: null }],
         }

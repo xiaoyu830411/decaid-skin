@@ -1,9 +1,9 @@
-import { useId, useRef } from 'react'
+import { useId, useMemo, useRef } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MachineStateSnapshot, ScaleSnapshot } from '../decaid/client'
 import type { ProfileStep } from '../decaid/profile'
-import { buildPlanSeries } from '../profiles/plan'
+import { buildPlanDisplaySeries, buildPlanSeries } from '../profiles/plan'
 import type { PlanSeries } from '../profiles/plan'
 import type { ShotChartRange } from '../shots/chartRange'
 import { coordinate, planPath } from './profileChart'
@@ -14,6 +14,7 @@ export type ShotChartScaleFrame = ScaleSnapshot & { elapsedMs?: number }
 interface ShotChartProps {
   steps: ProfileStep[]
   plan?: PlanSeries | null
+  planTargetStyle?: 'dashed' | 'solid'
   frames: ShotChartFrame[]
   temperatureField?: 'mixTemperature' | 'groupTemperature'
   scaleFrames?: ShotChartScaleFrame[]
@@ -138,6 +139,7 @@ function segmentedPath(points: Array<ChartPoint | null>, smooth: boolean): strin
 export function ShotChart({
   steps,
   plan: suppliedPlan,
+  planTargetStyle = 'dashed',
   frames,
   temperatureField = 'mixTemperature',
   scaleFrames = [],
@@ -158,6 +160,9 @@ export function ShotChart({
   const draggingPointer = useRef<number | null>(null)
   const plotted = frames.filter(isPlottedShotFrame)
   const plan = suppliedPlan === undefined ? buildPlanSeries(steps) : suppliedPlan
+  const displayPlan = useMemo(() => buildPlanDisplaySeries(plan), [plan])
+  const planTargetOpacity = planTargetStyle === 'solid' ? '1' : '.32'
+  const planTargetDash = planTargetStyle === 'solid' ? undefined : '10 6'
   const firstFrameStart = plotted.length > 0 ? Date.parse(plotted[0].timestamp ?? '') : Number.NaN
   const authoritativeStart = startTimestamp ? Date.parse(startTimestamp) : Number.NaN
   const start = Number.isFinite(firstFrameStart) ? firstFrameStart : authoritativeStart
@@ -359,9 +364,9 @@ export function ShotChart({
         />
       })}
       <g clipPath={`url(#${plotClipId})`}>
-        <path className="target-temperature-path" d={planPath(plan, 'temperature', temperatureMaximum, targetOptions)} stroke="var(--chart-temperature)" strokeOpacity=".32" strokeWidth="1.4" strokeDasharray="10 6" vectorEffect="non-scaling-stroke" />
-        <path className="target-flow-path" d={planPath(plan, 'flow', flowMaximum, targetOptions)} stroke="var(--chart-flow)" strokeOpacity=".32" strokeWidth="1.4" strokeDasharray="10 6" vectorEffect="non-scaling-stroke" />
-        <path className="target-pressure-path" d={planPath(plan, 'pressure', pressureMaximum, targetOptions)} stroke="var(--chart-pressure)" strokeOpacity=".32" strokeWidth="1.6" strokeDasharray="10 6" vectorEffect="non-scaling-stroke" />
+        <path className="target-temperature-path" d={planPath(displayPlan, 'temperature', temperatureMaximum, targetOptions)} stroke="var(--chart-temperature)" strokeOpacity={planTargetOpacity} strokeWidth="1.4" strokeDasharray={planTargetDash} vectorEffect="non-scaling-stroke" />
+        <path className="target-flow-path" d={planPath(displayPlan, 'flow', flowMaximum, targetOptions)} stroke="var(--chart-flow)" strokeOpacity={planTargetOpacity} strokeWidth="1.4" strokeDasharray={planTargetDash} vectorEffect="non-scaling-stroke" />
+        <path className="target-pressure-path" d={planPath(displayPlan, 'pressure', pressureMaximum, targetOptions)} stroke="var(--chart-pressure)" strokeOpacity={planTargetOpacity} strokeWidth="1.6" strokeDasharray={planTargetDash} vectorEffect="non-scaling-stroke" />
         <path className="machine-target-flow-path" d={machineTargetPath('targetFlow', flowMaximum)} stroke="var(--chart-flow)" strokeOpacity=".75" strokeWidth="1.4" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
         <path className="machine-target-pressure-path" d={machineTargetPath('targetPressure', pressureMaximum)} stroke="var(--chart-pressure)" strokeOpacity=".75" strokeWidth="1.6" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
         <path className="live-temperature-path" d={actualPath(temperatureField, temperatureMaximum)} stroke="var(--chart-temperature)" strokeOpacity="1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />

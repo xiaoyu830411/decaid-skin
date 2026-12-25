@@ -22,6 +22,7 @@ export function PlanChart({ profile, regionLabel, invalidMessage, className = ''
         <ShotChart
           steps={profile.steps}
           plan={plan}
+          planTargetStyle="solid"
           frames={[]}
           timeRange="fullPlan"
           ariaLabel={t('extraction.planChart')}
